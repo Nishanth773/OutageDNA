@@ -23,6 +23,7 @@ dev = [
     "pytest-cov>=5.0",
     "ruff>=0.5",
     "types-PyYAML",
+    "types-networkx",
     "pre-commit>=3.7",
 ]
 
@@ -52,10 +53,6 @@ no_implicit_optional = true
 [[tool.mypy.overrides]]
 module = ["outagedna.models.*", "outagedna.rules.*", "outagedna.graph.*"]
 strict = true
-
-[[tool.mypy.overrides]]
-module = ["networkx", "networkx.*"]
-ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
