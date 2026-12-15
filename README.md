@@ -9,7 +9,31 @@ storms, single points of failure, and missing timeouts or circuit breakers.
 
 ## Status
 
-Stage 0 (project skeleton). No analysis commands yet.
+Stage 1 (input ingest). `outagedna validate` reads the inputs and prints what it understood.
+Risk rules arrive in Stages 3 to 5.
+
+## Usage
+
+```bash
+outagedna validate \
+  -m examples/shop-risky/k8s -m examples/shop-risky/istio \
+  -d examples/shop-risky/dependencies.yaml            # add --format json for JSON
+```
+
+Inputs must be rendered YAML (run `helm template` or `kustomize build` first).
+Supported kinds: Deployment, StatefulSet, Service, HorizontalPodAutoscaler,
+PodDisruptionBudget, Istio VirtualService (HTTP routes) and DestinationRule.
+Other kinds are skipped with a notice. Istio defaults are pinned to Istio 1.32
+(see `src/outagedna/ingest/istio_defaults.py`).
+
+Exit codes: 0 inputs understood, 2 input error.
+
+### dependencies.yaml
+
+Lists who calls whom, which calls are required (`criticality: hard|soft`), whether a
+fallback exists, and retries done in application code (`appRetries`). A call target not
+listed under `services` or `externals` is treated as a leaf service in `defaultNamespace`
+and must exist as a Kubernetes Service. See `examples/shop-risky/dependencies.yaml`.
 
 ## Development
 
