@@ -9,8 +9,9 @@ storms, single points of failure, and missing timeouts or circuit breakers.
 
 ## Status
 
-Stage 1 (input ingest). `outagedna validate` reads the inputs and prints what it understood.
-Risk rules arrive in Stages 3 to 5.
+Stage 2 (dependency graph). `outagedna validate` reads the inputs and prints what it
+understood; `outagedna graph` prints the service graph with the effective policy on every
+call. Risk rules arrive in Stages 3 to 5.
 
 ## Usage
 
@@ -18,7 +19,15 @@ Risk rules arrive in Stages 3 to 5.
 outagedna validate \
   -m examples/shop-risky/k8s -m examples/shop-risky/istio \
   -d examples/shop-risky/dependencies.yaml            # add --format json for JSON
+
+outagedna graph \
+  -m examples/shop-risky/k8s -m examples/shop-risky/istio \
+  -d examples/shop-risky/dependencies.yaml --format dot | dot -Tsvg > shop.svg
 ```
+
+In `graph` text output, `*` marks a value that comes from an Istio or Kubernetes default
+rather than your YAML, and `[policy uncertain]` marks calls whose VirtualService uses
+`match` conditions, which OutageDNA does not evaluate yet.
 
 Inputs must be rendered YAML (run `helm template` or `kustomize build` first).
 Supported kinds: Deployment, StatefulSet, Service, HorizontalPodAutoscaler,
