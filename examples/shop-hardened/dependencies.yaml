@@ -1,0 +1,37 @@
+apiVersion: outagedna.io/v1alpha1
+kind: ServiceDependencies
+metadata:
+  name: shop
+spec:
+  defaultNamespace: shop
+  entrypoints: [frontend]          # where user traffic enters
+  services:
+    - name: frontend
+      calls:
+        - target: checkout
+          criticality: hard        # hard: caller fails if callee fails
+          fallback: none           # none | cached | degraded | static
+        - target: catalog
+          criticality: soft        # soft: caller degrades gracefully
+          fallback: cached
+    - name: checkout
+      calls:
+        - target: payment
+          criticality: hard
+        - target: inventory
+          criticality: hard
+          appRetries:              # retries in application code, invisible to Istio
+            attempts: 0
+    - name: catalog
+      calls:
+        - target: inventory
+          criticality: soft
+          fallback: cached
+    - name: payment
+      calls:
+        - target: card-processor
+          criticality: hard
+          fallback: degraded
+  externals:
+    - name: card-processor
+      host: api.cardprocessor.example
