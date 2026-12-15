@@ -1,0 +1,57 @@
+apiVersion: networking.istio.io/v1
+kind: VirtualService
+metadata:
+  name: checkout
+  namespace: shop
+spec:
+  hosts: [checkout]
+  http:
+    - route:
+        - destination: {host: checkout}
+      retries:
+        attempts: 3
+        perTryTimeout: 2s
+        retryOn: 5xx,connect-failure
+      # no timeout
+---
+apiVersion: networking.istio.io/v1
+kind: VirtualService
+metadata:
+  name: payment
+  namespace: shop
+spec:
+  hosts: [payment]
+  http:
+    - route:
+        - destination: {host: payment}
+      retries:
+        attempts: 3
+        retryOn: 5xx
+      # no timeout, no perTryTimeout
+---
+apiVersion: networking.istio.io/v1
+kind: DestinationRule
+metadata:
+  name: payment
+  namespace: shop
+spec:
+  host: payment
+  trafficPolicy:
+    connectionPool:
+      http:
+        http1MaxPendingRequests: 1024
+    # no outlierDetection
+---
+apiVersion: networking.istio.io/v1
+kind: VirtualService
+metadata:
+  name: card-processor
+  namespace: shop
+spec:
+  hosts: [api.cardprocessor.example]
+  http:
+    - route:
+        - destination: {host: api.cardprocessor.example}
+      timeout: 10s
+      retries:
+        attempts: 2
