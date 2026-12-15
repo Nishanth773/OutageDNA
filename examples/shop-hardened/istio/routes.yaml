@@ -1,0 +1,87 @@
+apiVersion: networking.istio.io/v1
+kind: VirtualService
+metadata:
+  name: frontend
+  namespace: shop
+spec:
+  hosts: [frontend]
+  http:
+    - route:
+        - destination: {host: frontend}
+      timeout: 8s
+      retries:
+        attempts: 0
+---
+apiVersion: networking.istio.io/v1
+kind: VirtualService
+metadata:
+  name: checkout
+  namespace: shop
+spec:
+  hosts: [checkout]
+  http:
+    - route:
+        - destination: {host: checkout}
+      timeout: 6s
+      retries:
+        attempts: 0
+---
+apiVersion: networking.istio.io/v1
+kind: VirtualService
+metadata:
+  name: catalog
+  namespace: shop
+spec:
+  hosts: [catalog]
+  http:
+    - route:
+        - destination: {host: catalog}
+      timeout: 2s
+      retries:
+        attempts: 0
+---
+apiVersion: networking.istio.io/v1
+kind: VirtualService
+metadata:
+  name: payment
+  namespace: shop
+spec:
+  hosts: [payment]
+  http:
+    - route:
+        - destination: {host: payment}
+      timeout: 3s
+      retries:
+        attempts: 0
+---
+apiVersion: networking.istio.io/v1
+kind: VirtualService
+metadata:
+  name: inventory
+  namespace: shop
+spec:
+  hosts: [inventory]
+  http:
+    - route:
+        - destination: {host: inventory}
+      timeout: 1s
+      retries:
+        attempts: 1
+        perTryTimeout: 400ms
+        retryOn: 5xx,connect-failure
+---
+apiVersion: networking.istio.io/v1
+kind: VirtualService
+metadata:
+  name: card-processor
+  namespace: shop
+spec:
+  hosts: [api.cardprocessor.example]
+  http:
+    - route:
+        - destination: {host: api.cardprocessor.example}
+      timeout: 2s
+      retries:
+        attempts: 2
+        perTryTimeout: 600ms
+        retryOn: 5xx,connect-failure
