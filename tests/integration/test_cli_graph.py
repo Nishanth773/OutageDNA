@@ -1,10 +1,10 @@
 import json
 
 import pytest
-from tests.conftest import EXAMPLES
 from typer.testing import CliRunner
 
 from outagedna.cli import EXIT_INPUT_ERROR, app
+from tests.conftest import EXAMPLES
 
 runner = CliRunner()
 
