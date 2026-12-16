@@ -1,9 +1,8 @@
 from pathlib import Path
 
-from tests.conftest import EXAMPLES
-
 from outagedna.ingest.build import build_inventory
 from outagedna.models.source import NoticeLevel
+from tests.conftest import EXAMPLES
 
 
 def _build(app: str):

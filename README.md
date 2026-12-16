@@ -9,9 +9,11 @@ storms, single points of failure, and missing timeouts or circuit breakers.
 
 ## Status
 
-Stage 2 (dependency graph). `outagedna validate` reads the inputs and prints what it
+Stage 3 (first rules). `outagedna validate` reads the inputs and prints what it
 understood; `outagedna graph` prints the service graph with the effective policy on every
-call. Risk rules arrive in Stages 3 to 5.
+call; `outagedna analyze` runs the timeout and circuit-breaker rules (see
+[docs/rules.md](docs/rules.md)). Single-point-of-failure and retry-storm rules arrive in
+Stages 4 and 5.
 
 ## Usage
 
@@ -35,7 +37,14 @@ PodDisruptionBudget, Istio VirtualService (HTTP routes) and DestinationRule.
 Other kinds are skipped with a notice. Istio defaults are pinned to Istio 1.32
 (see `src/outagedna/ingest/istio_defaults.py`).
 
-Exit codes: 0 inputs understood, 2 input error.
+```bash
+outagedna analyze \
+  -m examples/shop-risky/k8s -m examples/shop-risky/istio \
+  -d examples/shop-risky/dependencies.yaml --fail-on high   # --format json, --disable ODNA-T003
+```
+
+Exit codes: 0 no findings at or above `--fail-on` (or inputs understood, for `validate`),
+1 findings found, 2 input error.
 
 ### dependencies.yaml
 

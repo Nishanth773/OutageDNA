@@ -1,7 +1,6 @@
 from datetime import timedelta
 
 import pytest
-from tests.conftest import EXAMPLES
 
 from outagedna.graph.builder import build_graph
 from outagedna.ingest import istio_defaults
@@ -9,6 +8,7 @@ from outagedna.ingest.build import build_inventory
 from outagedna.models.dependencies import Criticality
 from outagedna.models.graph import NodeKind
 from outagedna.models.inventory import Origin
+from tests.conftest import EXAMPLES
 
 
 def _graph(app: str):

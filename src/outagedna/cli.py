@@ -13,9 +13,13 @@ from outagedna import __version__
 from outagedna.graph.builder import build_graph
 from outagedna.ingest.build import build_inventory
 from outagedna.ingest.errors import InputError
+from outagedna.models.findings import Severity
 from outagedna.models.inventory import Inventory
+from outagedna.report import findings as findings_report
 from outagedna.report.graph_render import render_dot, render_json, render_text
 from outagedna.report.inventory_text import render_inventory
+from outagedna.rules.base import RuleConfig, run_rules
+from outagedna.rules.registry import ALL_RULES
 
 EXIT_OK = 0
 EXIT_FINDINGS = 1
@@ -75,12 +79,28 @@ def main(
     """OutageDNA static analysis. Findings are risk indicators, not proof of failure."""
 
 
+class FailOn(StrEnum):
+    LOW = "low"
+    MEDIUM = "medium"
+    HIGH = "high"
+    CRITICAL = "critical"
+    NEVER = "never"
+
+
 def _load(manifests: list[Path], deps: Path) -> Inventory:
     try:
         return build_inventory(manifests, deps, base=Path.cwd())
     except InputError as exc:
         typer.echo(f"error: {exc}", err=True)
         raise typer.Exit(EXIT_INPUT_ERROR) from exc
+
+
+def _load_clean(manifests: list[Path], deps: Path) -> Inventory:
+    inventory = _load(manifests, deps)
+    if inventory.has_errors:
+        typer.echo("error: inputs have errors; run `outagedna validate` for details", err=True)
+        raise typer.Exit(EXIT_INPUT_ERROR)
+    return inventory
 
 
 @app.command()
@@ -116,10 +136,7 @@ def graph(
 
     Exits 2 on input errors, like `validate`. Run `validate` to see ingest notices.
     """
-    inventory = _load(manifests, deps)
-    if inventory.has_errors:
-        typer.echo("error: inputs have errors; run `outagedna validate` for details", err=True)
-        raise typer.Exit(EXIT_INPUT_ERROR)
+    inventory = _load_clean(manifests, deps)
     service_graph = build_graph(inventory)
     renderers = {
         GraphFormat.TEXT: render_text,
@@ -127,3 +144,38 @@ def graph(
         GraphFormat.DOT: render_dot,
     }
     typer.echo(renderers[output](service_graph))
+
+
+@app.command()
+def analyze(
+    manifests: ManifestsOption,
+    deps: DepsOption,
+    output: Annotated[
+        OutputFormat, typer.Option("--format", "-f", help="Output format.")
+    ] = OutputFormat.TEXT,
+    fail_on: Annotated[
+        FailOn,
+        typer.Option("--fail-on", help="Exit 1 if any finding is at or above this severity."),
+    ] = FailOn.HIGH,
+    disable: Annotated[
+        list[str] | None,
+        typer.Option("--disable", help="Rule id to skip, e.g. ODNA-T003. Repeatable."),
+    ] = None,
+) -> None:
+    """Run the deterministic rules and report risk indicators.
+
+    Exit codes: 0 no findings at or above --fail-on, 1 findings found, 2 input error.
+    """
+    inventory = _load_clean(manifests, deps)
+    service_graph = build_graph(inventory)
+    config = RuleConfig(disabled_rules=frozenset(disable or []))
+    results = run_rules(service_graph, ALL_RULES, config)
+    if output == OutputFormat.JSON:
+        typer.echo(findings_report.render_json(results))
+    else:
+        label = inventory.dependencies_source.rsplit("/", 1)[0] or "."
+        typer.echo(findings_report.render_text(results, label))
+    if fail_on != FailOn.NEVER:
+        threshold = Severity(fail_on.value)
+        if any(f.severity >= threshold for f in results):
+            raise typer.Exit(EXIT_FINDINGS)
