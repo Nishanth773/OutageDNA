@@ -47,6 +47,31 @@ S001 confidence is `medium` when the replica count is the Kubernetes default rat
 set in YAML. S004 confidence is `low` because criticality and fallback come only from the
 dependency file. Services whose replica count is unknown (no matching workload) are skipped.
 
-## Planned
+## Retry storms
 
-- `ODNA-R*` retry storms (Stage 5)
+**Tries** on a call = (1 + mesh `retries.attempts`) x (1 + `appRetries`). When a route sets
+no `retries`, Istio's mesh default (2 attempts on connection failures) applies.
+
+**Worst-case amplification** to service v: how many requests one request entering at an
+entrypoint can become by the time it reaches v.
+
+```text
+amp(entrypoint) = 1
+amp(v) = max over hard calls u -> v of amp(u) x tries(u -> v)
+```
+
+It is computed in one pass over the hard-call graph in topological order, keeping the path
+that gave the maximum. Services inside call cycles are left out (see R004). It is a bound
+under each call's retry conditions (`retryOn`), not a prediction of traffic; whether that
+load overwhelms a service depends on request volume.
+
+| Rule | Fires when | Base severity | Adjustment |
+| --- | --- | --- | --- |
+| `ODNA-R001` Retry amplification | amp(v) >= 9 | medium; high at >= 27 | +1 if v has an effective minimum of 1 replica |
+| `ODNA-R002` Layered retries | Two consecutive user-path calls both have explicit retries, and amp of the far service is below the R001 threshold | medium | none; above the threshold R001 reports the path |
+| `ODNA-R003` Retries without a budget | A call has explicit mesh retries, no `connectionPool.http.maxRetries` and no `outlierDetection` | medium | high if the call is on a path R001 reports |
+| `ODNA-R004` Retries inside a cycle | Services call each other in a loop and a call in the loop has more than 1 try | high | none; amplification is unbounded |
+
+R001 confidence is `medium` when a hop on the path uses Istio's default retries. Thresholds
+are `RuleConfig.amplification_medium` (9) and `amplification_high` (27); they are heuristics,
+not limits derived from measurements.
