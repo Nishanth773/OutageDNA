@@ -86,3 +86,11 @@ def test_text_report_shows_suppressions(tmp_path: Path) -> None:
     assert "SUPPRESSED" in out
     assert "reason: Example: provider SLA accepted" in out
     assert "Disabled rules: ODNA-S003" in out
+
+
+def test_golden_report_with_simulation() -> None:
+    _check("shop-risky-simulated", _report("shop-risky", "--simulate"))
+
+
+def test_hardened_example_has_no_simulated_findings() -> None:
+    assert _report("shop-hardened", "--simulate")["simulation_results"] == []

@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "outagedna"
-version = "0.1.0"
+version = "0.2.0"
 description = "Pre-deployment reliability analysis for Kubernetes and Istio: detects cascading failure risks."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -51,7 +51,7 @@ disallow_untyped_defs = true
 no_implicit_optional = true
 
 [[tool.mypy.overrides]]
-module = ["outagedna.models.*", "outagedna.rules.*", "outagedna.graph.*"]
+module = ["outagedna.models.*", "outagedna.rules.*", "outagedna.graph.*", "outagedna.simulation.*"]
 strict = true
 
 [tool.pytest.ini_options]

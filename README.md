@@ -14,7 +14,8 @@ understood; `outagedna graph` prints the service graph with the effective policy
 call; `outagedna analyze` runs the retry-storm, single-point-of-failure, timeout and
 circuit-breaker rules (see [docs/rules.md](docs/rules.md)) and links findings to public
 postmortems with a similar mechanism (see [docs/incidents.md](docs/incidents.md)).
-Next: simulation (Stage 8).
+`outagedna simulate` estimates load and waiting time when one service fails (Stage 8, see
+[docs/simulation.md](docs/simulation.md)). Next: sandbox experiments (Stage 9).
 
 ## Usage
 
@@ -48,6 +49,18 @@ Findings link to up to two public postmortems that describe a similar mechanism
 (`--no-incidents` turns this off). Browse them with `outagedna incidents list` and
 `outagedna incidents show <id>`. A link is context, not evidence that your system will
 fail the same way.
+
+### Simulation
+
+```bash
+outagedna simulate -m examples/shop-risky/k8s -m examples/shop-risky/istio \
+  -d examples/shop-risky/dependencies.yaml                 # every service, both modes
+outagedna simulate ... --fail shop/inventory --mode error  # one scenario in detail
+outagedna analyze ... --simulate                           # add a simulated section
+```
+
+The simulation is a deterministic model under stated assumptions. Its results are kept
+apart from static findings and never change the summary or the exit code.
 
 Exit codes: 0 no findings at or above `--fail-on` (or inputs understood, for `validate`),
 1 findings found, 2 input error.

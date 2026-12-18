@@ -34,6 +34,7 @@ def build_report(
     config: RuleConfig,
     suppressions: list[Suppression] | None = None,
     incidents: tuple[Incident, ...] | list[Incident] | None = None,
+    simulation_assumptions: tuple[str, ...] = (),
 ) -> Report:
     """Assemble the report.
 
@@ -61,6 +62,7 @@ def build_report(
             amplification_medium=config.amplification_medium,
             amplification_high=config.amplification_high,
             disabled_rules=sorted(config.disabled_rules),
+            simulation_assumptions=list(simulation_assumptions),
         ),
         disclaimer=DISCLAIMER,
         summary=Summary(**counts),
@@ -86,7 +88,12 @@ def _finding_lines(f: Finding) -> list[str]:
     if f.evidence:
         lines.append("  Evidence:")
         for ev in f.evidence:
-            where = ev.source.short() if ev.source else "(dependency file or default)"
+            if ev.source:
+                where = ev.source.short()
+            elif f.evidence_level == EvidenceLevel.STATIC:
+                where = "(dependency file or default)"
+            else:
+                where = "(model)"
             lines.append(f"        {where:<44} {ev.fact}")
     if f.suggested_fixes:
         lines.append("  Suggested fix:")
@@ -97,6 +104,23 @@ def _finding_lines(f: Finding) -> list[str]:
             lines.append(f"        - {ref.organization}, {ref.date.isoformat()}: {ref.title}")
             lines.append(f"          {ref.url}")
     return lines
+
+
+def _simulation_lines(report: Report) -> list[str]:
+    assumptions = report.assumptions.simulation_assumptions
+    if not assumptions:
+        return ["SIMULATION RESULTS   not run (add --simulate)"]
+    lines = [
+        "SIMULATION RESULTS  (model estimates, not measurements; not counted in the summary "
+        "or exit code)",
+        "  Assumptions:",
+        *(f"    - {a}" for a in assumptions),
+    ]
+    if not report.simulation_results:
+        lines += ["", "  none"]
+    for f in report.simulation_results:
+        lines += ["", *_finding_lines(f)]
+    return [*lines, ""]
 
 
 def render_text(report: Report, inputs_label: str) -> str:
@@ -130,7 +154,7 @@ def render_text(report: Report, inputs_label: str) -> str:
         "",
         "Summary: " + ", ".join(f"{n} {sev}" for sev, n in counts.items()),
         "",
-        "SIMULATION RESULTS   none (simulation is not implemented yet)",
+        *_simulation_lines(report),
         "EXPERIMENT RESULTS   none (experiments run only in a sandbox cluster)",
         "",
         report.disclaimer,
