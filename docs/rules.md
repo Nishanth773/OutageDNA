@@ -28,7 +28,25 @@ Terms used below:
 Worst-case latency of a call is `timeout x (1 + appRetries)` when a route timeout is set,
 otherwise `perTryTimeout x tries`, otherwise unbounded.
 
+## Single points of failure
+
+**Blast radius** of a service: every service that reaches it through hard calls only
+(its ancestors in the hard-call graph). If a hard dependency fails, its caller fails, so
+failure spreads exactly along those calls. **Effective minimum replicas** is the HPA's
+`minReplicas` when an HPA targets the workload, otherwise `spec.replicas` (Kubernetes
+default 1 when unset).
+
+| Rule | Fires when | Base severity | Adjustment |
+| --- | --- | --- | --- |
+| `ODNA-S001` Single-replica dependency | An internal service has an effective minimum of 1 replica and a non-empty blast radius, or is an entrypoint | medium | +1 if the blast radius contains an entrypoint (or it is one); +1 more if 2 or more services call it with hard calls |
+| `ODNA-S002` No PodDisruptionBudget | A service on a user path with more than 1 replica has no PodDisruptionBudget selecting its pods | low | none |
+| `ODNA-S003` No topology spread | A service on a user path with more than 1 replica has no `topologySpreadConstraints` or pod anti-affinity | low | none |
+| `ODNA-S004` External hard dependency without fallback | An external service is called with `criticality: hard`, `fallback: none` from a user path | medium | high if one of those calls has no route timeout |
+
+S001 confidence is `medium` when the replica count is the Kubernetes default rather than
+set in YAML. S004 confidence is `low` because criticality and fallback come only from the
+dependency file. Services whose replica count is unknown (no matching workload) are skipped.
+
 ## Planned
 
-- `ODNA-S*` single points of failure (Stage 4)
 - `ODNA-R*` retry storms (Stage 5)
