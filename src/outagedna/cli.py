@@ -12,6 +12,12 @@ import typer
 
 from outagedna import __version__
 from outagedna.config import load_config
+from outagedna.experiments import findings as experiment_findings
+from outagedna.experiments import manifests as experiment_manifests
+from outagedna.experiments.kube import Kubectl, KubectlError
+from outagedna.experiments.plan import build_plan
+from outagedna.experiments.runner import ExperimentPlan, run_experiment
+from outagedna.experiments.safety import SANDBOX_LABEL, SafetyError
 from outagedna.graph.builder import build_graph
 from outagedna.incidents import library as incident_library
 from outagedna.ingest.build import build_inventory
@@ -31,6 +37,7 @@ from outagedna.simulation.findings import simulation_findings
 EXIT_OK = 0
 EXIT_FINDINGS = 1
 EXIT_INPUT_ERROR = 2
+EXIT_EXPERIMENT_FAILED = 3
 
 app = typer.Typer(
     name="outagedna",
@@ -181,6 +188,13 @@ def analyze(
             help="Also run the failure-scenario model (results are estimates, kept separate).",
         ),
     ] = False,
+    experiment_results: Annotated[
+        list[Path] | None,
+        typer.Option(
+            "--experiment-results",
+            help="Result file from `outagedna experiment run`. Repeatable.",
+        ),
+    ] = None,
     with_incidents: Annotated[
         bool,
         typer.Option(
@@ -206,6 +220,17 @@ def analyze(
     if simulate_failures:
         results += simulation_findings(service_graph, config)
         assumptions = sim_model.ASSUMPTIONS
+    known = {n.id for n in service_graph.nodes()}
+    for path in experiment_results or []:
+        try:
+            measured = experiment_findings.load_results(path)
+        except InputError as exc:
+            typer.echo(f"error: {exc}", err=True)
+            raise typer.Exit(EXIT_INPUT_ERROR) from exc
+        if measured.failed_service not in known or measured.entrypoint not in known:
+            typer.echo(f"error: {path}: services are not in these inputs", err=True)
+            raise typer.Exit(EXIT_INPUT_ERROR)
+        results.append(experiment_findings.measured_finding(measured, config))
     report = findings_report.build_report(
         results,
         config,
@@ -319,3 +344,145 @@ def incidents_show(incident_id: Annotated[str, typer.Argument(help="Incident id.
         if items:
             lines += ["", f"{heading}:", *(f"  - {item}" for item in items)]
     typer.echo("\n".join(lines))
+
+
+experiment_app = typer.Typer(
+    help="Sandbox experiments that measure retry storms. Never run against production.",
+    no_args_is_help=True,
+)
+app.add_typer(experiment_app, name="experiment")
+
+PortOption = Annotated[int, typer.Option("--port", help="Port every Service listens on.")]
+
+
+@experiment_app.command("demo-manifests")
+def experiment_demo_manifests(
+    manifests: ManifestsOption, deps: DepsOption, port: PortOption = 8080
+) -> None:
+    """Print Deployments that replace each internal service with a demo relay.
+
+    Apply them after the inputs' own Services, VirtualServices and DestinationRules to get a
+    runnable copy of the topology in a sandbox. Calls to external services are skipped.
+    """
+    inventory = _load_clean(manifests, deps)
+    service_graph = build_graph(inventory)
+    typer.echo(
+        experiment_manifests.to_yaml(
+            experiment_manifests.demo_manifests(inventory, service_graph, port)
+        ),
+        nl=False,
+    )
+
+
+def _plan(
+    manifests: list[Path],
+    deps: Path,
+    fail: str,
+    entry: str | None,
+    port: int,
+    requests: int,
+    status: int,
+) -> ExperimentPlan:
+    inventory = _load_clean(manifests, deps)
+    try:
+        return build_plan(
+            inventory,
+            build_graph(inventory),
+            fail,
+            entry,
+            port=port,
+            requests=requests,
+            fault_status=status,
+        )
+    except InputError as exc:
+        typer.echo(f"error: {exc}", err=True)
+        raise typer.Exit(EXIT_INPUT_ERROR) from exc
+
+
+FailOption = Annotated[str, typer.Option("--fail", help="Internal service to fail.")]
+EntryOption = Annotated[str | None, typer.Option("--entry", help="Entrypoint to send requests to.")]
+RequestsOption = Annotated[int, typer.Option("--requests", help="User requests to send.")]
+StatusOption = Annotated[int, typer.Option("--status", help="HTTP status the fault returns.")]
+
+
+@experiment_app.command("plan")
+def experiment_plan(
+    manifests: ManifestsOption,
+    deps: DepsOption,
+    fail: FailOption,
+    entry: EntryOption = None,
+    port: PortOption = 8080,
+    requests: RequestsOption = 20,
+    status: StatusOption = 503,
+) -> None:
+    """Show what `experiment run` would do, without contacting any cluster."""
+    p = _plan(manifests, deps, fail, entry, port, requests, status)
+    w = p.workload
+    fault = experiment_manifests.fault_deployment(w, p.port, p.fault_status)
+    load = experiment_manifests.load_job(
+        w.namespace, experiment_manifests.service_url(p.entrypoint, p.port), p.requests
+    )
+    lines = [
+        f"Experiment: {p.failed_service} returns {p.fault_status}; "
+        f"{p.requests} requests to {p.entrypoint}",
+        f"Simulation predicts {p.simulated_under_failure:g} requests to {p.failed_service} "
+        f"per user request (healthy: {p.simulated_baseline:g}), so about "
+        f"{p.simulated_under_failure * p.requests:g} in total.",
+        "",
+        "Safety gate (checked before any change):",
+        "  - the kube context starts with kind-, k3d-, minikube or docker-desktop",
+        f"  - namespace {w.namespace} is labelled {SANDBOX_LABEL}=true",
+        "",
+        "Steps:",
+        f"  1. apply ConfigMap {experiment_manifests.SCRIPTS_CONFIGMAP} and Deployment "
+        f"{fault['metadata']['name']} (a fault server the Service {p.failed_service} selects)",
+        f"  2. scale Deployment {w.name} to 0 and wait for its pods to stop",
+        f"  3. run Job {experiment_manifests.LOAD_JOB} (no sidecar) and wait for it",
+        "  4. count requests in the fault server's log",
+        f"  5. always: scale {w.name} back to its current replicas, delete the fault "
+        "Deployment and the Job",
+        "",
+        "Manifests:",
+        experiment_manifests.to_yaml([fault, load]).rstrip(),
+    ]
+    typer.echo("\n".join(lines))
+
+
+@experiment_app.command("run")
+def experiment_run(
+    manifests: ManifestsOption,
+    deps: DepsOption,
+    fail: FailOption,
+    context: Annotated[
+        str, typer.Option("--context", help="Kube context of the sandbox cluster (required).")
+    ],
+    out: Annotated[Path, typer.Option("--out", help="Where to write the result JSON.")],
+    entry: EntryOption = None,
+    port: PortOption = 8080,
+    requests: RequestsOption = 20,
+    status: StatusOption = 503,
+) -> None:
+    """Run the experiment in a sandbox cluster and write a measured result.
+
+    Refuses to start unless the context is a local cluster and the namespace is labelled
+    outagedna.io/sandbox=true. Always restores the failed service afterwards.
+    Exit codes: 0 done, 2 input error, 3 refused by the safety gate or kubectl failed.
+    """
+    p = _plan(manifests, deps, fail, entry, port, requests, status)
+    kubectl = Kubectl(context, p.workload.namespace)
+    try:
+        result = run_experiment(p, kubectl, log=lambda msg: typer.echo(f"... {msg}", err=True))
+    except SafetyError as exc:
+        typer.echo(f"refused: {exc}", err=True)
+        raise typer.Exit(EXIT_EXPERIMENT_FAILED) from exc
+    except KubectlError as exc:
+        typer.echo(f"error: {exc}", err=True)
+        raise typer.Exit(EXIT_EXPERIMENT_FAILED) from exc
+    out.write_text(result.model_dump_json(indent=2) + "\n", encoding="utf-8")
+    typer.echo(
+        f"{result.target_requests_received} requests reached {result.failed_service} for "
+        f"{result.requests_sent} user requests ({result.measured_per_request:g} each; "
+        f"simulation: {result.simulated_under_failure:g}). "
+        f"Rolled back: {'yes' if result.rolled_back else 'NO, check the namespace'}. "
+        f"Result: {out}"
+    )
