@@ -168,3 +168,11 @@ def test_report_attaches_incidents_without_changing_severity() -> None:
     assert [r.id for r in out.similar_incidents] == ["x-2020"]
     assert out.model_copy(update={"similar_incidents": []}) == f
     assert build_report([f], RuleConfig(), incidents=[]).findings[0].similar_incidents == []
+
+
+def test_docs_table_lists_every_entry() -> None:
+    from tests.conftest import REPO_ROOT
+
+    doc = (REPO_ROOT / "docs" / "incidents.md").read_text(encoding="utf-8")
+    for i in load_library():
+        assert f"`{i.id}`" in doc, i.id
