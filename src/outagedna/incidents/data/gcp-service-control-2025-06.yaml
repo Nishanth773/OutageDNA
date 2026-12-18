@@ -1,0 +1,27 @@
+id: gcp-service-control-2025-06
+title: Service Control crash loop and restart herd across Google Cloud
+organization: Google Cloud
+date: 2025-06-12
+source:
+  url: https://status.cloud.google.com/incidents/ow5i3PPK96RduMcb1SsW
+  kind: status_report
+  publisher: Google Cloud
+patterns: [retry_storm]
+mechanism: >-
+  A policy change with blank fields replicated to every region within seconds and hit an
+  unprotected code path in Service Control, which crashed in a loop everywhere. After the
+  bad path was switched off, Service Control tasks in us-central1 restarted together and
+  created a herd effect on the infrastructure they depend on, because they lacked
+  randomised exponential backoff. Recovery in that region took far longer than elsewhere.
+contributing_factors:
+  - The new code path had no error handling and no feature flag.
+  - Globally replicated data reached all regions at once.
+mitigations_reported:
+  - Make Service Control fail open when a check fails.
+  - Audit systems for randomised exponential backoff.
+  - Require feature flags, off by default, for changes to critical binaries.
+  - Propagate globally replicated data incrementally.
+outagedna_rules: [ODNA-R003]
+verified: true
+verified_by: claude-code
+verified_on: 2026-12-18

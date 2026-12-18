@@ -1,0 +1,30 @@
+id: aws-s3-2017-02
+title: S3 index and placement subsystems removed by an operational command in US-EAST-1
+organization: Amazon Web Services
+date: 2017-02-28
+source:
+  url: https://aws.amazon.com/message/41926/
+  kind: postmortem
+  publisher: Amazon Web Services
+patterns: [spof]
+mechanism: >-
+  A command meant to remove a few servers was run with a wrong input and removed a larger
+  set of servers than intended, including servers behind S3's index and placement subsystems. S3 could not serve
+  requests until both subsystems were restarted, which took hours. Services in the
+  region that depend on S3, such as new EC2 launches and Lambda, failed with it, and the
+  status dashboard could not be updated because its admin console also depended on S3.
+contributing_factors:
+  - The tool allowed capacity to be removed below what the subsystems needed.
+  - The subsystems had not been fully restarted in large regions for years, and the restart
+    took longer than expected.
+  - The status dashboard's admin console depended on the service that was down.
+mitigations_reported:
+  - The capacity tool now removes capacity more slowly and refuses to take a subsystem below
+    its minimum required capacity.
+  - Audit of other operational tools for similar safety checks.
+  - Further partitioning of the index subsystem to shorten recovery.
+  - The status dashboard admin console now runs across multiple regions.
+outagedna_rules: [ODNA-S001, ODNA-S002]
+verified: true
+verified_by: claude-code
+verified_on: 2026-12-18

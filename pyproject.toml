@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "outagedna"
-version = "0.0.1"
+version = "0.1.0"
 description = "Pre-deployment reliability analysis for Kubernetes and Istio: detects cascading failure risks."
 readme = "README.md"
 requires-python = ">=3.11"

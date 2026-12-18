@@ -5,8 +5,10 @@ Static, simulated and measured results always stay in separate sections.
 
 from outagedna import __version__
 from outagedna.config import Suppression
+from outagedna.incidents.library import attach_incidents, verified_incidents
 from outagedna.ingest import istio_defaults
 from outagedna.models.findings import EvidenceLevel, Finding
+from outagedna.models.incidents import Incident
 from outagedna.models.report import (
     Assumptions,
     Report,
@@ -21,15 +23,26 @@ DISCLAIMER = (
     "These findings are configuration risk indicators derived from deterministic rules. "
     "They do not prove that a failure will occur."
 )
+INCIDENT_NOTE = (
+    "Similar incidents are public postmortems describing a comparable mechanism. "
+    "They do not mean this system will fail the same way."
+)
 
 
 def build_report(
     findings: list[Finding],
     config: RuleConfig,
     suppressions: list[Suppression] | None = None,
+    incidents: tuple[Incident, ...] | list[Incident] | None = None,
 ) -> Report:
+    """Assemble the report.
+
+    `incidents` defaults to the packaged verified library; pass an empty list to attach none.
+    """
     suppressions = suppressions or []
+    library = verified_incidents() if incidents is None else incidents
     static = [f for f in findings if f.evidence_level == EvidenceLevel.STATIC]
+    static = attach_incidents(static, library)
     active: list[Finding] = []
     suppressed: list[SuppressedFinding] = []
     used: set[int] = set()
@@ -78,6 +91,11 @@ def _finding_lines(f: Finding) -> list[str]:
     if f.suggested_fixes:
         lines.append("  Suggested fix:")
         lines += [f"        - {fix}" for fix in f.suggested_fixes]
+    if f.similar_incidents:
+        lines.append("  Similar mechanism described in:")
+        for ref in f.similar_incidents:
+            lines.append(f"        - {ref.organization}, {ref.date.isoformat()}: {ref.title}")
+            lines.append(f"          {ref.url}")
     return lines
 
 
@@ -117,6 +135,8 @@ def render_text(report: Report, inputs_label: str) -> str:
         "",
         report.disclaimer,
     ]
+    if any(f.similar_incidents for f in report.findings):
+        lines.append(INCIDENT_NOTE)
     return "\n".join(lines)
 
 

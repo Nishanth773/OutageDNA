@@ -1,0 +1,30 @@
+id: roblox-2021-10
+title: 73-hour outage from one shared Consul cluster
+organization: Roblox
+date: 2021-10-28
+source:
+  url: https://about.roblox.com/newsroom/2022/01/roblox-return-to-service-10-28-10-31-2021
+  kind: postmortem
+  publisher: Roblox
+patterns: [spof]
+mechanism: >-
+  All Roblox backend services used one Consul cluster for service discovery, health checks
+  and key-value storage, and the scheduler and secrets store depended on it too. A newly
+  enabled streaming feature and a performance problem in the storage library Consul uses
+  made the cluster unhealthy under load. Services could not find each other, containers
+  could not be scheduled and secrets could not be read. Roblox describes Consul as a
+  single point of failure.
+contributing_factors:
+  - One Consul cluster served many unrelated workloads.
+  - Telemetry depended on Consul, so it was unavailable during the outage.
+  - Several recovery attempts did not address the underlying cause.
+mitigations_reported:
+  - Split critical services onto dedicated Consul clusters and moved some data out of
+    Consul.
+  - Removed the dependency of telemetry on Consul and added alerts for Consul health.
+  - Built a second, geographically separate data centre and started work on multiple
+    availability zones.
+outagedna_rules: [ODNA-S001]
+verified: true
+verified_by: claude-code
+verified_on: 2026-12-18
