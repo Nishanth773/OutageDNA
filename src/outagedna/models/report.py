@@ -21,6 +21,8 @@ class Assumptions(FrozenModel):
     amplification_medium: int
     amplification_high: int
     disabled_rules: list[str] = Field(default_factory=list)
+    # Empty unless simulation ran; then the model's stated assumptions.
+    simulation_assumptions: list[str] = Field(default_factory=list)
 
 
 class SuppressedFinding(FrozenModel):
