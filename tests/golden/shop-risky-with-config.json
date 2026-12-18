@@ -52,6 +52,22 @@
       "pattern": "retry_storm",
       "rule_id": "ODNA-R001",
       "severity": "critical",
+      "similar_incidents": [
+        {
+          "date": "2021-12-07",
+          "id": "aws-us-east-1-2021-12",
+          "organization": "Amazon Web Services",
+          "title": "Internal network congestion from client retries in US-EAST-1",
+          "url": "https://aws.amazon.com/message/12721/"
+        },
+        {
+          "date": "2015-09-20",
+          "id": "aws-dynamodb-2015-09",
+          "organization": "Amazon Web Services",
+          "title": "DynamoDB storage servers retrying slow metadata requests in US-East",
+          "url": "https://aws.amazon.com/message/5467D2/"
+        }
+      ],
       "suggested_fixes": [
         "Retry at one layer only, ideally the call closest to the failing dependency; set `retries.attempts: 0` on the other routes (this also disables Istio's default of 2).",
         "Set `connectionPool.http.maxRetries` on DestinationRules as a retry budget.",
@@ -101,6 +117,22 @@
       "pattern": "spof",
       "rule_id": "ODNA-S001",
       "severity": "critical",
+      "similar_incidents": [
+        {
+          "date": "2021-10-28",
+          "id": "roblox-2021-10",
+          "organization": "Roblox",
+          "title": "73-hour outage from one shared Consul cluster",
+          "url": "https://about.roblox.com/newsroom/2022/01/roblox-return-to-service-10-28-10-31-2021"
+        },
+        {
+          "date": "2017-02-28",
+          "id": "aws-s3-2017-02",
+          "organization": "Amazon Web Services",
+          "title": "S3 index and placement subsystems removed by an operational command in US-EAST-1",
+          "url": "https://aws.amazon.com/message/41926/"
+        }
+      ],
       "suggested_fixes": [
         "Run at least 2 replicas (3 to survive a rollout during a failure), or set an HPA with minReplicas >= 2.",
         "Add a PodDisruptionBudget and topology spread or pod anti-affinity.",
@@ -165,6 +197,22 @@
       "pattern": "retry_storm",
       "rule_id": "ODNA-R001",
       "severity": "high",
+      "similar_incidents": [
+        {
+          "date": "2021-12-07",
+          "id": "aws-us-east-1-2021-12",
+          "organization": "Amazon Web Services",
+          "title": "Internal network congestion from client retries in US-EAST-1",
+          "url": "https://aws.amazon.com/message/12721/"
+        },
+        {
+          "date": "2015-09-20",
+          "id": "aws-dynamodb-2015-09",
+          "organization": "Amazon Web Services",
+          "title": "DynamoDB storage servers retrying slow metadata requests in US-East",
+          "url": "https://aws.amazon.com/message/5467D2/"
+        }
+      ],
       "suggested_fixes": [
         "Retry at one layer only, ideally the call closest to the failing dependency; set `retries.attempts: 0` on the other routes (this also disables Istio's default of 2).",
         "Set `connectionPool.http.maxRetries` on DestinationRules as a retry budget.",
@@ -210,6 +258,22 @@
       "pattern": "retry_storm",
       "rule_id": "ODNA-R003",
       "severity": "high",
+      "similar_incidents": [
+        {
+          "date": "2025-06-12",
+          "id": "gcp-service-control-2025-06",
+          "organization": "Google Cloud",
+          "title": "Service Control crash loop and restart herd across Google Cloud",
+          "url": "https://status.cloud.google.com/incidents/ow5i3PPK96RduMcb1SsW"
+        },
+        {
+          "date": "2021-12-07",
+          "id": "aws-us-east-1-2021-12",
+          "organization": "Amazon Web Services",
+          "title": "Internal network congestion from client retries in US-EAST-1",
+          "url": "https://aws.amazon.com/message/12721/"
+        }
+      ],
       "suggested_fixes": [
         "Add a DestinationRule for shop/payment with connectionPool.http.maxRetries and outlierDetection."
       ],
@@ -247,6 +311,22 @@
       "pattern": "retry_storm",
       "rule_id": "ODNA-R003",
       "severity": "high",
+      "similar_incidents": [
+        {
+          "date": "2025-06-12",
+          "id": "gcp-service-control-2025-06",
+          "organization": "Google Cloud",
+          "title": "Service Control crash loop and restart herd across Google Cloud",
+          "url": "https://status.cloud.google.com/incidents/ow5i3PPK96RduMcb1SsW"
+        },
+        {
+          "date": "2021-12-07",
+          "id": "aws-us-east-1-2021-12",
+          "organization": "Amazon Web Services",
+          "title": "Internal network congestion from client retries in US-EAST-1",
+          "url": "https://aws.amazon.com/message/12721/"
+        }
+      ],
       "suggested_fixes": [
         "Add a DestinationRule for shop/checkout with connectionPool.http.maxRetries and outlierDetection."
       ],
@@ -284,6 +364,22 @@
       "pattern": "retry_storm",
       "rule_id": "ODNA-R003",
       "severity": "high",
+      "similar_incidents": [
+        {
+          "date": "2025-06-12",
+          "id": "gcp-service-control-2025-06",
+          "organization": "Google Cloud",
+          "title": "Service Control crash loop and restart herd across Google Cloud",
+          "url": "https://status.cloud.google.com/incidents/ow5i3PPK96RduMcb1SsW"
+        },
+        {
+          "date": "2021-12-07",
+          "id": "aws-us-east-1-2021-12",
+          "organization": "Amazon Web Services",
+          "title": "Internal network congestion from client retries in US-EAST-1",
+          "url": "https://aws.amazon.com/message/12721/"
+        }
+      ],
       "suggested_fixes": [
         "Add a DestinationRule for ext/card-processor with connectionPool.http.maxRetries and outlierDetection."
       ],
@@ -313,6 +409,7 @@
       "pattern": "missing_timeout",
       "rule_id": "ODNA-T001",
       "severity": "high",
+      "similar_incidents": [],
       "suggested_fixes": [
         "Set `timeout` on the VirtualService route for shop/inventory, shorter than the timeout shop/checkout's own callers use."
       ],
@@ -348,6 +445,7 @@
       "pattern": "missing_timeout",
       "rule_id": "ODNA-T001",
       "severity": "high",
+      "similar_incidents": [],
       "suggested_fixes": [
         "Set `timeout` on the VirtualService route for shop/payment, shorter than the timeout shop/checkout's own callers use."
       ],
@@ -383,6 +481,7 @@
       "pattern": "missing_timeout",
       "rule_id": "ODNA-T001",
       "severity": "high",
+      "similar_incidents": [],
       "suggested_fixes": [
         "Set `timeout` on the VirtualService route for shop/checkout, shorter than the timeout shop/frontend's own callers use."
       ],
@@ -426,6 +525,7 @@
       "pattern": "missing_timeout",
       "rule_id": "ODNA-T002",
       "severity": "high",
+      "similar_incidents": [],
       "suggested_fixes": [
         "Set `retries.perTryTimeout` and a route `timeout` of at least perTryTimeout x (attempts + 1)."
       ],
@@ -476,6 +576,22 @@
       "pattern": "retry_storm",
       "rule_id": "ODNA-R001",
       "severity": "medium",
+      "similar_incidents": [
+        {
+          "date": "2021-12-07",
+          "id": "aws-us-east-1-2021-12",
+          "organization": "Amazon Web Services",
+          "title": "Internal network congestion from client retries in US-EAST-1",
+          "url": "https://aws.amazon.com/message/12721/"
+        },
+        {
+          "date": "2015-09-20",
+          "id": "aws-dynamodb-2015-09",
+          "organization": "Amazon Web Services",
+          "title": "DynamoDB storage servers retrying slow metadata requests in US-East",
+          "url": "https://aws.amazon.com/message/5467D2/"
+        }
+      ],
       "suggested_fixes": [
         "Retry at one layer only, ideally the call closest to the failing dependency; set `retries.attempts: 0` on the other routes (this also disables Istio's default of 2).",
         "Set `connectionPool.http.maxRetries` on DestinationRules as a retry budget.",
@@ -509,6 +625,7 @@
       "pattern": "missing_circuit_breaker",
       "rule_id": "ODNA-T003",
       "severity": "medium",
+      "similar_incidents": [],
       "suggested_fixes": [
         "Add `trafficPolicy.outlierDetection` to the DestinationRule for shop/payment (for example consecutive5xxErrors, interval, baseEjectionTime)."
       ],
@@ -534,6 +651,7 @@
       "pattern": "missing_circuit_breaker",
       "rule_id": "ODNA-T003",
       "severity": "medium",
+      "similar_incidents": [],
       "suggested_fixes": [
         "Add `trafficPolicy.outlierDetection` to the DestinationRule for shop/checkout (for example consecutive5xxErrors, interval, baseEjectionTime)."
       ],
@@ -559,6 +677,7 @@
       "pattern": "missing_circuit_breaker",
       "rule_id": "ODNA-T003",
       "severity": "medium",
+      "similar_incidents": [],
       "suggested_fixes": [
         "Add `trafficPolicy.outlierDetection` to the DestinationRule for ext/card-processor (for example consecutive5xxErrors, interval, baseEjectionTime)."
       ],
@@ -589,6 +708,22 @@
       "pattern": "spof",
       "rule_id": "ODNA-S002",
       "severity": "low",
+      "similar_incidents": [
+        {
+          "date": "2017-02-28",
+          "id": "aws-s3-2017-02",
+          "organization": "Amazon Web Services",
+          "title": "S3 index and placement subsystems removed by an operational command in US-EAST-1",
+          "url": "https://aws.amazon.com/message/41926/"
+        },
+        {
+          "date": "2021-10-28",
+          "id": "roblox-2021-10",
+          "organization": "Roblox",
+          "title": "73-hour outage from one shared Consul cluster",
+          "url": "https://about.roblox.com/newsroom/2022/01/roblox-return-to-service-10-28-10-31-2021"
+        }
+      ],
       "suggested_fixes": [
         "Add a PodDisruptionBudget (for example minAvailable: 1) for shop/checkout."
       ],
@@ -619,6 +754,22 @@
       "pattern": "spof",
       "rule_id": "ODNA-S002",
       "severity": "low",
+      "similar_incidents": [
+        {
+          "date": "2017-02-28",
+          "id": "aws-s3-2017-02",
+          "organization": "Amazon Web Services",
+          "title": "S3 index and placement subsystems removed by an operational command in US-EAST-1",
+          "url": "https://aws.amazon.com/message/41926/"
+        },
+        {
+          "date": "2021-10-28",
+          "id": "roblox-2021-10",
+          "organization": "Roblox",
+          "title": "73-hour outage from one shared Consul cluster",
+          "url": "https://about.roblox.com/newsroom/2022/01/roblox-return-to-service-10-28-10-31-2021"
+        }
+      ],
       "suggested_fixes": [
         "Add a PodDisruptionBudget (for example minAvailable: 1) for shop/frontend."
       ],
@@ -649,6 +800,22 @@
       "pattern": "spof",
       "rule_id": "ODNA-S002",
       "severity": "low",
+      "similar_incidents": [
+        {
+          "date": "2017-02-28",
+          "id": "aws-s3-2017-02",
+          "organization": "Amazon Web Services",
+          "title": "S3 index and placement subsystems removed by an operational command in US-EAST-1",
+          "url": "https://aws.amazon.com/message/41926/"
+        },
+        {
+          "date": "2021-10-28",
+          "id": "roblox-2021-10",
+          "organization": "Roblox",
+          "title": "73-hour outage from one shared Consul cluster",
+          "url": "https://about.roblox.com/newsroom/2022/01/roblox-return-to-service-10-28-10-31-2021"
+        }
+      ],
       "suggested_fixes": [
         "Add a PodDisruptionBudget (for example minAvailable: 1) for shop/payment."
       ],
@@ -676,6 +843,7 @@
       "pattern": "missing_circuit_breaker",
       "rule_id": "ODNA-T003",
       "severity": "low",
+      "similar_incidents": [],
       "suggested_fixes": [
         "Add `trafficPolicy.outlierDetection` to the DestinationRule for shop/inventory (for example consecutive5xxErrors, interval, baseEjectionTime)."
       ],
@@ -713,6 +881,22 @@
         "pattern": "spof",
         "rule_id": "ODNA-S004",
         "severity": "medium",
+        "similar_incidents": [
+          {
+            "date": "2021-10-28",
+            "id": "roblox-2021-10",
+            "organization": "Roblox",
+            "title": "73-hour outage from one shared Consul cluster",
+            "url": "https://about.roblox.com/newsroom/2022/01/roblox-return-to-service-10-28-10-31-2021"
+          },
+          {
+            "date": "2021-01-04",
+            "id": "slack-2021-01",
+            "organization": "Slack",
+            "title": "Saturated shared network gateway after the holiday break",
+            "url": "https://slack.engineering/slacks-outage-on-january-4th-2021/"
+          }
+        ],
         "suggested_fixes": [
           "Add a fallback (queue and retry later, cached or degraded response) and declare it in dependencies.yaml.",
           "Keep a short route timeout and outlier detection on the call."
