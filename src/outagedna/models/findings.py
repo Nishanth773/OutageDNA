@@ -10,6 +10,7 @@ from typing import Any
 from pydantic import Field
 
 from outagedna.models.base import FrozenModel
+from outagedna.models.incident_ref import IncidentRef
 from outagedna.models.source import SourceRef
 
 
@@ -98,6 +99,9 @@ class Finding(FrozenModel):
     evidence: list[Evidence] = Field(default_factory=list)
     suggested_fixes: list[str] = Field(default_factory=list)
     metrics: dict[str, Any] = Field(default_factory=dict)
+    # Public postmortems that describe a similar mechanism. Added by the report builder,
+    # never by rules, and never used to decide severity.
+    similar_incidents: list[IncidentRef] = Field(default_factory=list)
 
     def sort_key(self) -> tuple[int, str, tuple[str, ...]]:
         return (-self.severity.rank, self.rule_id, tuple(self.affected_services))

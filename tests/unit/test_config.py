@@ -74,7 +74,7 @@ def test_suppression_matching_and_report() -> None:
     a = _finding("ODNA-S001", ["inv", "checkout"])
     b = _finding("ODNA-S001", ["payment"])
     c = _finding("ODNA-T001", ["inv"], Severity.LOW)
-    report = build_report([a, b, c], RuleConfig(), [s, unused])
+    report = build_report([a, b, c], RuleConfig(), [s, unused], incidents=[])
     assert [f.affected_services for f in report.findings] == [["payment"], ["inv"]]
     assert [x.finding for x in report.suppressed] == [a]
     assert report.suppressed[0].reason == "accepted for the demo"
