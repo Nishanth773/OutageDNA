@@ -1,0 +1,1240 @@
+{
+  "assumptions": {
+    "amplification_high": 27,
+    "amplification_medium": 9,
+    "disabled_rules": [],
+    "istio_defaults_version": "1.32",
+    "mesh_config_supplied": false,
+    "simulation_assumptions": [
+      "Each entrypoint receives 1 request; loads are relative to the healthy baseline.",
+      "Every service makes each of its calls once per request it receives, even after an earlier call failed (call order is unknown).",
+      "Every retry policy retries the failure (worst case: retryOn conditions are not evaluated).",
+      "A service fails a request when any hard call fails after its retries; soft calls fall back and do not fail the caller.",
+      "Retry backoff, connection pools, circuit breaking, outlier detection and queueing are not modelled.",
+      "A caller waits for its slow or failing calls one after another (worst case for time). Soft calls fail over to their fallback only after they fail, so a hanging soft call still delays the caller.",
+      "A slow call that exceeds perTryTimeout or the route timeout counts as failed for the caller."
+    ]
+  },
+  "disclaimer": "These findings are configuration risk indicators derived from deterministic rules. They do not prove that a failure will occur.",
+  "experiment_results": [],
+  "findings": [
+    {
+      "affected_services": [
+        "shop/frontend",
+        "shop/checkout",
+        "shop/inventory"
+      ],
+      "base_severity": "high",
+      "confidence": "medium",
+      "escalations": [
+        "target_single_replica"
+      ],
+      "evidence": [
+        {
+          "fact": "shop/frontend -> shop/checkout: retries.attempts 3",
+          "source": {
+            "file": "examples/shop-risky/istio/checkout-payment.yaml",
+            "kind": "VirtualService",
+            "line": 12,
+            "name": "checkout",
+            "namespace": "shop"
+          }
+        },
+        {
+          "fact": "shop/checkout -> shop/inventory: retries.attempts 2 (default), appRetries 2",
+          "source": null
+        }
+      ],
+      "evidence_level": "static",
+      "explanation": "In the worst case one request entering at shop/frontend can become 36 requests to shop/inventory, because retries multiply at each layer: shop/frontend -> shop/checkout (4 tries: 4 mesh) -> shop/inventory (9 tries: 3 mesh (Istio default) x 3 app). Mesh retries apply only under their retry conditions: 5xx,connect-failure; connect-failure,refused-stream,unavailable,cancelled,retriable-status-codes. Static analysis cannot tell whether this load overwhelms the target; that depends on traffic volume.",
+      "metrics": {
+        "amplification": 36,
+        "path_tries": [
+          4,
+          9
+        ],
+        "threshold_high": 27,
+        "threshold_medium": 9
+      },
+      "pattern": "retry_storm",
+      "rule_id": "ODNA-R001",
+      "severity": "critical",
+      "similar_incidents": [
+        {
+          "date": "2021-12-07",
+          "id": "aws-us-east-1-2021-12",
+          "organization": "Amazon Web Services",
+          "title": "Internal network congestion from client retries in US-EAST-1",
+          "url": "https://aws.amazon.com/message/12721/"
+        },
+        {
+          "date": "2015-09-20",
+          "id": "aws-dynamodb-2015-09",
+          "organization": "Amazon Web Services",
+          "title": "DynamoDB storage servers retrying slow metadata requests in US-East",
+          "url": "https://aws.amazon.com/message/5467D2/"
+        }
+      ],
+      "suggested_fixes": [
+        "Retry at one layer only, ideally the call closest to the failing dependency; set `retries.attempts: 0` on the other routes (this also disables Istio's default of 2).",
+        "Set `connectionPool.http.maxRetries` on DestinationRules as a retry budget.",
+        "Add outlier detection so failing endpoints are ejected instead of retried."
+      ],
+      "title": "Retry amplification 36x to shop/inventory"
+    },
+    {
+      "affected_services": [
+        "shop/inventory",
+        "shop/catalog",
+        "shop/checkout",
+        "shop/frontend"
+      ],
+      "base_severity": "medium",
+      "confidence": "high",
+      "escalations": [
+        "reaches_entrypoint",
+        "shared_by_multiple_callers"
+      ],
+      "evidence": [
+        {
+          "fact": "spec.replicas: 1",
+          "source": {
+            "file": "examples/shop-risky/k8s/inventory.yaml",
+            "kind": "Deployment",
+            "line": 7,
+            "name": "inventory",
+            "namespace": "shop"
+          }
+        },
+        {
+          "fact": "shop/catalog -> shop/inventory is a hard dependency",
+          "source": null
+        },
+        {
+          "fact": "shop/checkout -> shop/inventory is a hard dependency",
+          "source": null
+        }
+      ],
+      "evidence_level": "static",
+      "explanation": "shop/inventory runs 1 replica at its minimum. It is a hard dependency of shop/catalog, shop/checkout. If it is unavailable, failure can spread to: shop/catalog, shop/checkout, shop/frontend.",
+      "metrics": {
+        "blast_radius": 3,
+        "min_replicas": 1
+      },
+      "pattern": "spof",
+      "rule_id": "ODNA-S001",
+      "severity": "critical",
+      "similar_incidents": [
+        {
+          "date": "2021-10-28",
+          "id": "roblox-2021-10",
+          "organization": "Roblox",
+          "title": "73-hour outage from one shared Consul cluster",
+          "url": "https://about.roblox.com/newsroom/2022/01/roblox-return-to-service-10-28-10-31-2021"
+        },
+        {
+          "date": "2017-02-28",
+          "id": "aws-s3-2017-02",
+          "organization": "Amazon Web Services",
+          "title": "S3 index and placement subsystems removed by an operational command in US-EAST-1",
+          "url": "https://aws.amazon.com/message/41926/"
+        }
+      ],
+      "suggested_fixes": [
+        "Run at least 2 replicas (3 to survive a rollout during a failure), or set an HPA with minReplicas >= 2.",
+        "Add a PodDisruptionBudget and topology spread or pod anti-affinity.",
+        "Give a caller a fallback so its call can become soft."
+      ],
+      "title": "Single-replica dependency: shop/inventory"
+    },
+    {
+      "affected_services": [
+        "shop/frontend",
+        "shop/checkout",
+        "shop/payment",
+        "ext/card-processor"
+      ],
+      "base_severity": "high",
+      "confidence": "high",
+      "escalations": [],
+      "evidence": [
+        {
+          "fact": "shop/frontend -> shop/checkout: retries.attempts 3",
+          "source": {
+            "file": "examples/shop-risky/istio/checkout-payment.yaml",
+            "kind": "VirtualService",
+            "line": 12,
+            "name": "checkout",
+            "namespace": "shop"
+          }
+        },
+        {
+          "fact": "shop/checkout -> shop/payment: retries.attempts 3",
+          "source": {
+            "file": "examples/shop-risky/istio/checkout-payment.yaml",
+            "kind": "VirtualService",
+            "line": 28,
+            "name": "payment",
+            "namespace": "shop"
+          }
+        },
+        {
+          "fact": "shop/payment -> ext/card-processor: retries.attempts 2",
+          "source": {
+            "file": "examples/shop-risky/istio/checkout-payment.yaml",
+            "kind": "VirtualService",
+            "line": 57,
+            "name": "card-processor",
+            "namespace": "shop"
+          }
+        }
+      ],
+      "evidence_level": "static",
+      "explanation": "In the worst case one request entering at shop/frontend can become 48 requests to ext/card-processor, because retries multiply at each layer: shop/frontend -> shop/checkout (4 tries: 4 mesh) -> shop/payment (4 tries: 4 mesh) -> ext/card-processor (3 tries: 3 mesh). Mesh retries apply only under their retry conditions: 5xx; 5xx,connect-failure; connect-failure,refused-stream,unavailable,cancelled. Static analysis cannot tell whether this load overwhelms the target; that depends on traffic volume.",
+      "metrics": {
+        "amplification": 48,
+        "path_tries": [
+          4,
+          4,
+          3
+        ],
+        "threshold_high": 27,
+        "threshold_medium": 9
+      },
+      "pattern": "retry_storm",
+      "rule_id": "ODNA-R001",
+      "severity": "high",
+      "similar_incidents": [
+        {
+          "date": "2021-12-07",
+          "id": "aws-us-east-1-2021-12",
+          "organization": "Amazon Web Services",
+          "title": "Internal network congestion from client retries in US-EAST-1",
+          "url": "https://aws.amazon.com/message/12721/"
+        },
+        {
+          "date": "2015-09-20",
+          "id": "aws-dynamodb-2015-09",
+          "organization": "Amazon Web Services",
+          "title": "DynamoDB storage servers retrying slow metadata requests in US-East",
+          "url": "https://aws.amazon.com/message/5467D2/"
+        }
+      ],
+      "suggested_fixes": [
+        "Retry at one layer only, ideally the call closest to the failing dependency; set `retries.attempts: 0` on the other routes (this also disables Istio's default of 2).",
+        "Set `connectionPool.http.maxRetries` on DestinationRules as a retry budget.",
+        "Add outlier detection so failing endpoints are ejected instead of retried."
+      ],
+      "title": "Retry amplification 48x to ext/card-processor"
+    },
+    {
+      "affected_services": [
+        "shop/checkout",
+        "shop/payment"
+      ],
+      "base_severity": "medium",
+      "confidence": "high",
+      "escalations": [
+        "on_amplification_path"
+      ],
+      "evidence": [
+        {
+          "fact": "retries.attempts: 3",
+          "source": {
+            "file": "examples/shop-risky/istio/checkout-payment.yaml",
+            "kind": "VirtualService",
+            "line": 28,
+            "name": "payment",
+            "namespace": "shop"
+          }
+        },
+        {
+          "fact": "no maxRetries and no outlierDetection",
+          "source": {
+            "file": "examples/shop-risky/istio/checkout-payment.yaml",
+            "kind": "DestinationRule",
+            "line": 32,
+            "name": "payment",
+            "namespace": "shop"
+          }
+        }
+      ],
+      "evidence_level": "static",
+      "explanation": "The call retries up to 3 times, but there is no retry budget (connectionPool.http.maxRetries defaults to 2^32-1) and no outlier detection, so retries keep flowing to a failing target.",
+      "metrics": {},
+      "pattern": "retry_storm",
+      "rule_id": "ODNA-R003",
+      "severity": "high",
+      "similar_incidents": [
+        {
+          "date": "2025-06-12",
+          "id": "gcp-service-control-2025-06",
+          "organization": "Google Cloud",
+          "title": "Service Control crash loop and restart herd across Google Cloud",
+          "url": "https://status.cloud.google.com/incidents/ow5i3PPK96RduMcb1SsW"
+        },
+        {
+          "date": "2021-12-07",
+          "id": "aws-us-east-1-2021-12",
+          "organization": "Amazon Web Services",
+          "title": "Internal network congestion from client retries in US-EAST-1",
+          "url": "https://aws.amazon.com/message/12721/"
+        }
+      ],
+      "suggested_fixes": [
+        "Add a DestinationRule for shop/payment with connectionPool.http.maxRetries and outlierDetection."
+      ],
+      "title": "Retries without a budget: shop/checkout -> shop/payment"
+    },
+    {
+      "affected_services": [
+        "shop/frontend",
+        "shop/checkout"
+      ],
+      "base_severity": "medium",
+      "confidence": "high",
+      "escalations": [
+        "on_amplification_path"
+      ],
+      "evidence": [
+        {
+          "fact": "retries.attempts: 3",
+          "source": {
+            "file": "examples/shop-risky/istio/checkout-payment.yaml",
+            "kind": "VirtualService",
+            "line": 12,
+            "name": "checkout",
+            "namespace": "shop"
+          }
+        },
+        {
+          "fact": "no maxRetries and no outlierDetection",
+          "source": null
+        }
+      ],
+      "evidence_level": "static",
+      "explanation": "The call retries up to 3 times, but there is no retry budget (connectionPool.http.maxRetries defaults to 2^32-1) and no outlier detection, so retries keep flowing to a failing target.",
+      "metrics": {},
+      "pattern": "retry_storm",
+      "rule_id": "ODNA-R003",
+      "severity": "high",
+      "similar_incidents": [
+        {
+          "date": "2025-06-12",
+          "id": "gcp-service-control-2025-06",
+          "organization": "Google Cloud",
+          "title": "Service Control crash loop and restart herd across Google Cloud",
+          "url": "https://status.cloud.google.com/incidents/ow5i3PPK96RduMcb1SsW"
+        },
+        {
+          "date": "2021-12-07",
+          "id": "aws-us-east-1-2021-12",
+          "organization": "Amazon Web Services",
+          "title": "Internal network congestion from client retries in US-EAST-1",
+          "url": "https://aws.amazon.com/message/12721/"
+        }
+      ],
+      "suggested_fixes": [
+        "Add a DestinationRule for shop/checkout with connectionPool.http.maxRetries and outlierDetection."
+      ],
+      "title": "Retries without a budget: shop/frontend -> shop/checkout"
+    },
+    {
+      "affected_services": [
+        "shop/payment",
+        "ext/card-processor"
+      ],
+      "base_severity": "medium",
+      "confidence": "high",
+      "escalations": [
+        "on_amplification_path"
+      ],
+      "evidence": [
+        {
+          "fact": "retries.attempts: 2",
+          "source": {
+            "file": "examples/shop-risky/istio/checkout-payment.yaml",
+            "kind": "VirtualService",
+            "line": 57,
+            "name": "card-processor",
+            "namespace": "shop"
+          }
+        },
+        {
+          "fact": "no maxRetries and no outlierDetection",
+          "source": null
+        }
+      ],
+      "evidence_level": "static",
+      "explanation": "The call retries up to 2 times, but there is no retry budget (connectionPool.http.maxRetries defaults to 2^32-1) and no outlier detection, so retries keep flowing to a failing target.",
+      "metrics": {},
+      "pattern": "retry_storm",
+      "rule_id": "ODNA-R003",
+      "severity": "high",
+      "similar_incidents": [
+        {
+          "date": "2025-06-12",
+          "id": "gcp-service-control-2025-06",
+          "organization": "Google Cloud",
+          "title": "Service Control crash loop and restart herd across Google Cloud",
+          "url": "https://status.cloud.google.com/incidents/ow5i3PPK96RduMcb1SsW"
+        },
+        {
+          "date": "2021-12-07",
+          "id": "aws-us-east-1-2021-12",
+          "organization": "Amazon Web Services",
+          "title": "Internal network congestion from client retries in US-EAST-1",
+          "url": "https://aws.amazon.com/message/12721/"
+        }
+      ],
+      "suggested_fixes": [
+        "Add a DestinationRule for ext/card-processor with connectionPool.http.maxRetries and outlierDetection."
+      ],
+      "title": "Retries without a budget: shop/payment -> ext/card-processor"
+    },
+    {
+      "affected_services": [
+        "shop/checkout",
+        "shop/inventory"
+      ],
+      "base_severity": "medium",
+      "confidence": "medium",
+      "escalations": [
+        "call_also_retries"
+      ],
+      "evidence": [
+        {
+          "fact": "no VirtualService for shop/inventory; Istio's default is no timeout",
+          "source": null
+        }
+      ],
+      "evidence_level": "static",
+      "explanation": "shop/checkout has a hard dependency on shop/inventory on a user path, and the call has no route timeout. If the target becomes slow, the caller can hold requests and connections until it becomes slow too. Retries on this call can extend the wait.",
+      "metrics": {
+        "tries": 9
+      },
+      "pattern": "missing_timeout",
+      "rule_id": "ODNA-T001",
+      "severity": "high",
+      "similar_incidents": [],
+      "suggested_fixes": [
+        "Set `timeout` on the VirtualService route for shop/inventory, shorter than the timeout shop/checkout's own callers use."
+      ],
+      "title": "No timeout on shop/checkout -> shop/inventory"
+    },
+    {
+      "affected_services": [
+        "shop/checkout",
+        "shop/payment"
+      ],
+      "base_severity": "medium",
+      "confidence": "high",
+      "escalations": [
+        "call_also_retries"
+      ],
+      "evidence": [
+        {
+          "fact": "VirtualService for shop/payment sets no route timeout",
+          "source": {
+            "file": "examples/shop-risky/istio/checkout-payment.yaml",
+            "kind": "VirtualService",
+            "line": 17,
+            "name": "payment",
+            "namespace": "shop"
+          }
+        }
+      ],
+      "evidence_level": "static",
+      "explanation": "shop/checkout has a hard dependency on shop/payment on a user path, and the call has no route timeout. If the target becomes slow, the caller can hold requests and connections until it becomes slow too. Retries on this call can extend the wait.",
+      "metrics": {
+        "tries": 4
+      },
+      "pattern": "missing_timeout",
+      "rule_id": "ODNA-T001",
+      "severity": "high",
+      "similar_incidents": [],
+      "suggested_fixes": [
+        "Set `timeout` on the VirtualService route for shop/payment, shorter than the timeout shop/checkout's own callers use."
+      ],
+      "title": "No timeout on shop/checkout -> shop/payment"
+    },
+    {
+      "affected_services": [
+        "shop/frontend",
+        "shop/checkout"
+      ],
+      "base_severity": "medium",
+      "confidence": "high",
+      "escalations": [
+        "call_also_retries"
+      ],
+      "evidence": [
+        {
+          "fact": "VirtualService for shop/checkout sets no route timeout",
+          "source": {
+            "file": "examples/shop-risky/istio/checkout-payment.yaml",
+            "kind": "VirtualService",
+            "line": 1,
+            "name": "checkout",
+            "namespace": "shop"
+          }
+        }
+      ],
+      "evidence_level": "static",
+      "explanation": "shop/frontend has a hard dependency on shop/checkout on a user path, and the call has no route timeout. If the target becomes slow, the caller can hold requests and connections until it becomes slow too. Retries on this call can extend the wait.",
+      "metrics": {
+        "tries": 4
+      },
+      "pattern": "missing_timeout",
+      "rule_id": "ODNA-T001",
+      "severity": "high",
+      "similar_incidents": [],
+      "suggested_fixes": [
+        "Set `timeout` on the VirtualService route for shop/checkout, shorter than the timeout shop/frontend's own callers use."
+      ],
+      "title": "No timeout on shop/frontend -> shop/checkout"
+    },
+    {
+      "affected_services": [
+        "shop/checkout",
+        "shop/payment"
+      ],
+      "base_severity": "high",
+      "confidence": "high",
+      "escalations": [],
+      "evidence": [
+        {
+          "fact": "retries.attempts: 3, no perTryTimeout",
+          "source": {
+            "file": "examples/shop-risky/istio/checkout-payment.yaml",
+            "kind": "VirtualService",
+            "line": 28,
+            "name": "payment",
+            "namespace": "shop"
+          }
+        },
+        {
+          "fact": "no route timeout",
+          "source": {
+            "file": "examples/shop-risky/istio/checkout-payment.yaml",
+            "kind": "VirtualService",
+            "line": 17,
+            "name": "payment",
+            "namespace": "shop"
+          }
+        }
+      ],
+      "evidence_level": "static",
+      "explanation": "The call retries up to 3 times, but neither a per-try timeout nor a route timeout is set. Each attempt can wait indefinitely on a hung target.",
+      "metrics": {
+        "attempts": 3
+      },
+      "pattern": "missing_timeout",
+      "rule_id": "ODNA-T002",
+      "severity": "high",
+      "similar_incidents": [],
+      "suggested_fixes": [
+        "Set `retries.perTryTimeout` and a route `timeout` of at least perTryTimeout x (attempts + 1)."
+      ],
+      "title": "Retries without any timeout on shop/checkout -> shop/payment"
+    },
+    {
+      "affected_services": [
+        "shop/frontend",
+        "shop/checkout",
+        "shop/payment"
+      ],
+      "base_severity": "medium",
+      "confidence": "high",
+      "escalations": [],
+      "evidence": [
+        {
+          "fact": "shop/frontend -> shop/checkout: retries.attempts 3",
+          "source": {
+            "file": "examples/shop-risky/istio/checkout-payment.yaml",
+            "kind": "VirtualService",
+            "line": 12,
+            "name": "checkout",
+            "namespace": "shop"
+          }
+        },
+        {
+          "fact": "shop/checkout -> shop/payment: retries.attempts 3",
+          "source": {
+            "file": "examples/shop-risky/istio/checkout-payment.yaml",
+            "kind": "VirtualService",
+            "line": 28,
+            "name": "payment",
+            "namespace": "shop"
+          }
+        }
+      ],
+      "evidence_level": "static",
+      "explanation": "In the worst case one request entering at shop/frontend can become 16 requests to shop/payment, because retries multiply at each layer: shop/frontend -> shop/checkout (4 tries: 4 mesh) -> shop/payment (4 tries: 4 mesh). Mesh retries apply only under their retry conditions: 5xx; 5xx,connect-failure. Static analysis cannot tell whether this load overwhelms the target; that depends on traffic volume.",
+      "metrics": {
+        "amplification": 16,
+        "path_tries": [
+          4,
+          4
+        ],
+        "threshold_high": 27,
+        "threshold_medium": 9
+      },
+      "pattern": "retry_storm",
+      "rule_id": "ODNA-R001",
+      "severity": "medium",
+      "similar_incidents": [
+        {
+          "date": "2021-12-07",
+          "id": "aws-us-east-1-2021-12",
+          "organization": "Amazon Web Services",
+          "title": "Internal network congestion from client retries in US-EAST-1",
+          "url": "https://aws.amazon.com/message/12721/"
+        },
+        {
+          "date": "2015-09-20",
+          "id": "aws-dynamodb-2015-09",
+          "organization": "Amazon Web Services",
+          "title": "DynamoDB storage servers retrying slow metadata requests in US-East",
+          "url": "https://aws.amazon.com/message/5467D2/"
+        }
+      ],
+      "suggested_fixes": [
+        "Retry at one layer only, ideally the call closest to the failing dependency; set `retries.attempts: 0` on the other routes (this also disables Istio's default of 2).",
+        "Set `connectionPool.http.maxRetries` on DestinationRules as a retry budget.",
+        "Add outlier detection so failing endpoints are ejected instead of retried."
+      ],
+      "title": "Retry amplification 16x to shop/payment"
+    },
+    {
+      "affected_services": [
+        "ext/card-processor",
+        "shop/payment"
+      ],
+      "base_severity": "medium",
+      "confidence": "low",
+      "escalations": [],
+      "evidence": [
+        {
+          "fact": "shop/payment -> ext/card-processor: criticality hard, fallback none",
+          "source": null
+        }
+      ],
+      "evidence_level": "static",
+      "explanation": "shop/payment cannot work without ext/card-processor, which you do not operate, and no fallback is declared.",
+      "metrics": {},
+      "pattern": "spof",
+      "rule_id": "ODNA-S004",
+      "severity": "medium",
+      "similar_incidents": [
+        {
+          "date": "2021-10-28",
+          "id": "roblox-2021-10",
+          "organization": "Roblox",
+          "title": "73-hour outage from one shared Consul cluster",
+          "url": "https://about.roblox.com/newsroom/2022/01/roblox-return-to-service-10-28-10-31-2021"
+        },
+        {
+          "date": "2021-01-04",
+          "id": "slack-2021-01",
+          "organization": "Slack",
+          "title": "Saturated shared network gateway after the holiday break",
+          "url": "https://slack.engineering/slacks-outage-on-january-4th-2021/"
+        }
+      ],
+      "suggested_fixes": [
+        "Add a fallback (queue and retry later, cached or degraded response) and declare it in dependencies.yaml.",
+        "Keep a short route timeout and outlier detection on the call."
+      ],
+      "title": "External hard dependency without fallback: ext/card-processor"
+    },
+    {
+      "affected_services": [
+        "shop/checkout",
+        "shop/payment"
+      ],
+      "base_severity": "medium",
+      "confidence": "high",
+      "escalations": [],
+      "evidence": [
+        {
+          "fact": "DestinationRule for shop/payment has no outlierDetection",
+          "source": {
+            "file": "examples/shop-risky/istio/checkout-payment.yaml",
+            "kind": "DestinationRule",
+            "line": 32,
+            "name": "payment",
+            "namespace": "shop"
+          }
+        }
+      ],
+      "evidence_level": "static",
+      "explanation": "shop/checkout has a hard dependency on shop/payment, but no outlier detection is configured, so the mesh keeps sending traffic to failing endpoints instead of ejecting them.",
+      "metrics": {},
+      "pattern": "missing_circuit_breaker",
+      "rule_id": "ODNA-T003",
+      "severity": "medium",
+      "similar_incidents": [],
+      "suggested_fixes": [
+        "Add `trafficPolicy.outlierDetection` to the DestinationRule for shop/payment (for example consecutive5xxErrors, interval, baseEjectionTime)."
+      ],
+      "title": "No outlier detection for shop/payment"
+    },
+    {
+      "affected_services": [
+        "shop/frontend",
+        "shop/checkout"
+      ],
+      "base_severity": "medium",
+      "confidence": "high",
+      "escalations": [],
+      "evidence": [
+        {
+          "fact": "no DestinationRule for shop/checkout",
+          "source": null
+        }
+      ],
+      "evidence_level": "static",
+      "explanation": "shop/frontend has a hard dependency on shop/checkout, but no outlier detection is configured, so the mesh keeps sending traffic to failing endpoints instead of ejecting them.",
+      "metrics": {},
+      "pattern": "missing_circuit_breaker",
+      "rule_id": "ODNA-T003",
+      "severity": "medium",
+      "similar_incidents": [],
+      "suggested_fixes": [
+        "Add `trafficPolicy.outlierDetection` to the DestinationRule for shop/checkout (for example consecutive5xxErrors, interval, baseEjectionTime)."
+      ],
+      "title": "No outlier detection for shop/checkout"
+    },
+    {
+      "affected_services": [
+        "shop/payment",
+        "ext/card-processor"
+      ],
+      "base_severity": "medium",
+      "confidence": "high",
+      "escalations": [],
+      "evidence": [
+        {
+          "fact": "no DestinationRule for ext/card-processor",
+          "source": null
+        }
+      ],
+      "evidence_level": "static",
+      "explanation": "shop/payment has a hard dependency on ext/card-processor, but no outlier detection is configured, so the mesh keeps sending traffic to failing endpoints instead of ejecting them.",
+      "metrics": {},
+      "pattern": "missing_circuit_breaker",
+      "rule_id": "ODNA-T003",
+      "severity": "medium",
+      "similar_incidents": [],
+      "suggested_fixes": [
+        "Add `trafficPolicy.outlierDetection` to the DestinationRule for ext/card-processor (for example consecutive5xxErrors, interval, baseEjectionTime)."
+      ],
+      "title": "No outlier detection for ext/card-processor"
+    },
+    {
+      "affected_services": [
+        "shop/checkout"
+      ],
+      "base_severity": "low",
+      "confidence": "high",
+      "escalations": [],
+      "evidence": [
+        {
+          "fact": "no PodDisruptionBudget matches the pod labels",
+          "source": {
+            "file": "examples/shop-risky/k8s/checkout.yaml",
+            "kind": "Service",
+            "line": 20,
+            "name": "checkout",
+            "namespace": "shop"
+          }
+        }
+      ],
+      "evidence_level": "static",
+      "explanation": "shop/checkout is on a user path and runs 3 replicas, but no PodDisruptionBudget selects its pods. A node drain or cluster upgrade can evict all of them at once.",
+      "metrics": {},
+      "pattern": "spof",
+      "rule_id": "ODNA-S002",
+      "severity": "low",
+      "similar_incidents": [
+        {
+          "date": "2017-02-28",
+          "id": "aws-s3-2017-02",
+          "organization": "Amazon Web Services",
+          "title": "S3 index and placement subsystems removed by an operational command in US-EAST-1",
+          "url": "https://aws.amazon.com/message/41926/"
+        },
+        {
+          "date": "2021-10-28",
+          "id": "roblox-2021-10",
+          "organization": "Roblox",
+          "title": "73-hour outage from one shared Consul cluster",
+          "url": "https://about.roblox.com/newsroom/2022/01/roblox-return-to-service-10-28-10-31-2021"
+        }
+      ],
+      "suggested_fixes": [
+        "Add a PodDisruptionBudget (for example minAvailable: 1) for shop/checkout."
+      ],
+      "title": "No PodDisruptionBudget for shop/checkout"
+    },
+    {
+      "affected_services": [
+        "shop/frontend"
+      ],
+      "base_severity": "low",
+      "confidence": "high",
+      "escalations": [],
+      "evidence": [
+        {
+          "fact": "no PodDisruptionBudget matches the pod labels",
+          "source": {
+            "file": "examples/shop-risky/k8s/frontend.yaml",
+            "kind": "Service",
+            "line": 20,
+            "name": "frontend",
+            "namespace": "shop"
+          }
+        }
+      ],
+      "evidence_level": "static",
+      "explanation": "shop/frontend is on a user path and runs 2 replicas, but no PodDisruptionBudget selects its pods. A node drain or cluster upgrade can evict all of them at once.",
+      "metrics": {},
+      "pattern": "spof",
+      "rule_id": "ODNA-S002",
+      "severity": "low",
+      "similar_incidents": [
+        {
+          "date": "2017-02-28",
+          "id": "aws-s3-2017-02",
+          "organization": "Amazon Web Services",
+          "title": "S3 index and placement subsystems removed by an operational command in US-EAST-1",
+          "url": "https://aws.amazon.com/message/41926/"
+        },
+        {
+          "date": "2021-10-28",
+          "id": "roblox-2021-10",
+          "organization": "Roblox",
+          "title": "73-hour outage from one shared Consul cluster",
+          "url": "https://about.roblox.com/newsroom/2022/01/roblox-return-to-service-10-28-10-31-2021"
+        }
+      ],
+      "suggested_fixes": [
+        "Add a PodDisruptionBudget (for example minAvailable: 1) for shop/frontend."
+      ],
+      "title": "No PodDisruptionBudget for shop/frontend"
+    },
+    {
+      "affected_services": [
+        "shop/payment"
+      ],
+      "base_severity": "low",
+      "confidence": "high",
+      "escalations": [],
+      "evidence": [
+        {
+          "fact": "no PodDisruptionBudget matches the pod labels",
+          "source": {
+            "file": "examples/shop-risky/k8s/payment.yaml",
+            "kind": "Service",
+            "line": 20,
+            "name": "payment",
+            "namespace": "shop"
+          }
+        }
+      ],
+      "evidence_level": "static",
+      "explanation": "shop/payment is on a user path and runs 2 replicas, but no PodDisruptionBudget selects its pods. A node drain or cluster upgrade can evict all of them at once.",
+      "metrics": {},
+      "pattern": "spof",
+      "rule_id": "ODNA-S002",
+      "severity": "low",
+      "similar_incidents": [
+        {
+          "date": "2017-02-28",
+          "id": "aws-s3-2017-02",
+          "organization": "Amazon Web Services",
+          "title": "S3 index and placement subsystems removed by an operational command in US-EAST-1",
+          "url": "https://aws.amazon.com/message/41926/"
+        },
+        {
+          "date": "2021-10-28",
+          "id": "roblox-2021-10",
+          "organization": "Roblox",
+          "title": "73-hour outage from one shared Consul cluster",
+          "url": "https://about.roblox.com/newsroom/2022/01/roblox-return-to-service-10-28-10-31-2021"
+        }
+      ],
+      "suggested_fixes": [
+        "Add a PodDisruptionBudget (for example minAvailable: 1) for shop/payment."
+      ],
+      "title": "No PodDisruptionBudget for shop/payment"
+    },
+    {
+      "affected_services": [
+        "shop/checkout"
+      ],
+      "base_severity": "low",
+      "confidence": "high",
+      "escalations": [],
+      "evidence": [
+        {
+          "fact": "no topologySpreadConstraints or podAntiAffinity",
+          "source": {
+            "file": "examples/shop-risky/k8s/checkout.yaml",
+            "kind": "Service",
+            "line": 20,
+            "name": "checkout",
+            "namespace": "shop"
+          }
+        }
+      ],
+      "evidence_level": "static",
+      "explanation": "shop/checkout is on a user path and runs 3 replicas, but has no topologySpreadConstraints or pod anti-affinity. The scheduler may place every replica on the same node or zone.",
+      "metrics": {},
+      "pattern": "spof",
+      "rule_id": "ODNA-S003",
+      "severity": "low",
+      "similar_incidents": [
+        {
+          "date": "2021-10-28",
+          "id": "roblox-2021-10",
+          "organization": "Roblox",
+          "title": "73-hour outage from one shared Consul cluster",
+          "url": "https://about.roblox.com/newsroom/2022/01/roblox-return-to-service-10-28-10-31-2021"
+        },
+        {
+          "date": "2021-01-04",
+          "id": "slack-2021-01",
+          "organization": "Slack",
+          "title": "Saturated shared network gateway after the holiday break",
+          "url": "https://slack.engineering/slacks-outage-on-january-4th-2021/"
+        }
+      ],
+      "suggested_fixes": [
+        "Add topologySpreadConstraints across kubernetes.io/hostname (and zones), or preferred pod anti-affinity."
+      ],
+      "title": "Replicas of shop/checkout may share one node"
+    },
+    {
+      "affected_services": [
+        "shop/frontend"
+      ],
+      "base_severity": "low",
+      "confidence": "high",
+      "escalations": [],
+      "evidence": [
+        {
+          "fact": "no topologySpreadConstraints or podAntiAffinity",
+          "source": {
+            "file": "examples/shop-risky/k8s/frontend.yaml",
+            "kind": "Service",
+            "line": 20,
+            "name": "frontend",
+            "namespace": "shop"
+          }
+        }
+      ],
+      "evidence_level": "static",
+      "explanation": "shop/frontend is on a user path and runs 2 replicas, but has no topologySpreadConstraints or pod anti-affinity. The scheduler may place every replica on the same node or zone.",
+      "metrics": {},
+      "pattern": "spof",
+      "rule_id": "ODNA-S003",
+      "severity": "low",
+      "similar_incidents": [
+        {
+          "date": "2021-10-28",
+          "id": "roblox-2021-10",
+          "organization": "Roblox",
+          "title": "73-hour outage from one shared Consul cluster",
+          "url": "https://about.roblox.com/newsroom/2022/01/roblox-return-to-service-10-28-10-31-2021"
+        },
+        {
+          "date": "2021-01-04",
+          "id": "slack-2021-01",
+          "organization": "Slack",
+          "title": "Saturated shared network gateway after the holiday break",
+          "url": "https://slack.engineering/slacks-outage-on-january-4th-2021/"
+        }
+      ],
+      "suggested_fixes": [
+        "Add topologySpreadConstraints across kubernetes.io/hostname (and zones), or preferred pod anti-affinity."
+      ],
+      "title": "Replicas of shop/frontend may share one node"
+    },
+    {
+      "affected_services": [
+        "shop/payment"
+      ],
+      "base_severity": "low",
+      "confidence": "high",
+      "escalations": [],
+      "evidence": [
+        {
+          "fact": "no topologySpreadConstraints or podAntiAffinity",
+          "source": {
+            "file": "examples/shop-risky/k8s/payment.yaml",
+            "kind": "Service",
+            "line": 20,
+            "name": "payment",
+            "namespace": "shop"
+          }
+        }
+      ],
+      "evidence_level": "static",
+      "explanation": "shop/payment is on a user path and runs 2 replicas, but has no topologySpreadConstraints or pod anti-affinity. The scheduler may place every replica on the same node or zone.",
+      "metrics": {},
+      "pattern": "spof",
+      "rule_id": "ODNA-S003",
+      "severity": "low",
+      "similar_incidents": [
+        {
+          "date": "2021-10-28",
+          "id": "roblox-2021-10",
+          "organization": "Roblox",
+          "title": "73-hour outage from one shared Consul cluster",
+          "url": "https://about.roblox.com/newsroom/2022/01/roblox-return-to-service-10-28-10-31-2021"
+        },
+        {
+          "date": "2021-01-04",
+          "id": "slack-2021-01",
+          "organization": "Slack",
+          "title": "Saturated shared network gateway after the holiday break",
+          "url": "https://slack.engineering/slacks-outage-on-january-4th-2021/"
+        }
+      ],
+      "suggested_fixes": [
+        "Add topologySpreadConstraints across kubernetes.io/hostname (and zones), or preferred pod anti-affinity."
+      ],
+      "title": "Replicas of shop/payment may share one node"
+    },
+    {
+      "affected_services": [
+        "shop/checkout",
+        "shop/inventory"
+      ],
+      "base_severity": "medium",
+      "confidence": "high",
+      "escalations": [
+        "single_replica_target_lowered"
+      ],
+      "evidence": [
+        {
+          "fact": "no DestinationRule for shop/inventory",
+          "source": null
+        }
+      ],
+      "evidence_level": "static",
+      "explanation": "shop/checkout has a hard dependency on shop/inventory, but no outlier detection is configured, so the mesh keeps sending traffic to failing endpoints instead of ejecting them. The target has one replica, so ejection has nothing to fail over to; the single replica is the larger risk.",
+      "metrics": {},
+      "pattern": "missing_circuit_breaker",
+      "rule_id": "ODNA-T003",
+      "severity": "low",
+      "similar_incidents": [],
+      "suggested_fixes": [
+        "Add `trafficPolicy.outlierDetection` to the DestinationRule for shop/inventory (for example consecutive5xxErrors, interval, baseEjectionTime)."
+      ],
+      "title": "No outlier detection for shop/inventory"
+    }
+  ],
+  "schema_version": "1",
+  "simulation_results": [
+    {
+      "affected_services": [
+        "ext/card-processor"
+      ],
+      "base_severity": "high",
+      "confidence": "medium",
+      "escalations": [],
+      "evidence": [
+        {
+          "fact": "ext/card-processor: 1 -> 48 requests per user request (48x)",
+          "source": null
+        },
+        {
+          "fact": "shop/checkout: 1 -> 4 requests per user request (4x)",
+          "source": null
+        },
+        {
+          "fact": "shop/inventory: 2 -> 5 requests per user request (2.5x)",
+          "source": null
+        },
+        {
+          "fact": "shop/payment: 1 -> 16 requests per user request (16x)",
+          "source": null
+        }
+      ],
+      "evidence_level": "simulated",
+      "explanation": "With ext/card-processor failing fast, retries at every layer raise requests to ext/card-processor from 1 to 48 per user request (48x). A failing service that keeps receiving this many retries recovers more slowly. This is a model estimate under the simulation assumptions listed in the report, not a measurement.",
+      "metrics": {
+        "baseline": 1.0,
+        "failed_service": "ext/card-processor",
+        "mode": "error",
+        "multiplier": 48.0,
+        "under_failure": 48.0
+      },
+      "pattern": "retry_storm",
+      "rule_id": "ODNA-SIM001",
+      "severity": "high",
+      "similar_incidents": [],
+      "suggested_fixes": [
+        "Retry at one layer only and set `connectionPool.http.maxRetries` as a budget.",
+        "Add outlier detection so failing endpoints are ejected instead of retried."
+      ],
+      "title": "If ext/card-processor fails, load on ext/card-processor grows 48x"
+    },
+    {
+      "affected_services": [
+        "shop/catalog",
+        "shop/frontend"
+      ],
+      "base_severity": "high",
+      "confidence": "medium",
+      "escalations": [],
+      "evidence": [],
+      "evidence_level": "simulated",
+      "explanation": "With shop/catalog accepting requests but never answering, no timeout on the calls between shop/frontend and shop/catalog ends the wait, so user requests at shop/frontend wait without limit even though the call has a fallback. Waiting requests hold connections and threads. This is a model estimate under the simulation assumptions listed in the report, not a measurement.",
+      "metrics": {
+        "failed_service": "shop/catalog",
+        "mode": "hang"
+      },
+      "pattern": "missing_timeout",
+      "rule_id": "ODNA-SIM002",
+      "severity": "high",
+      "similar_incidents": [],
+      "suggested_fixes": [
+        "Set a route `timeout` (and `perTryTimeout` with retries) on every call on the paths from shop/frontend to shop/catalog, soft calls included."
+      ],
+      "title": "If shop/catalog hangs, requests to shop/frontend never complete"
+    },
+    {
+      "affected_services": [
+        "shop/frontend",
+        "shop/inventory"
+      ],
+      "base_severity": "high",
+      "confidence": "medium",
+      "escalations": [],
+      "evidence": [],
+      "evidence_level": "simulated",
+      "explanation": "With shop/inventory accepting requests but never answering, no timeout on the calls between shop/frontend and shop/inventory ends the wait, so user requests at shop/frontend wait without limit and then fail. Waiting requests hold connections and threads. This is a model estimate under the simulation assumptions listed in the report, not a measurement.",
+      "metrics": {
+        "failed_service": "shop/inventory",
+        "mode": "hang"
+      },
+      "pattern": "missing_timeout",
+      "rule_id": "ODNA-SIM002",
+      "severity": "high",
+      "similar_incidents": [],
+      "suggested_fixes": [
+        "Set a route `timeout` (and `perTryTimeout` with retries) on every call on the paths from shop/frontend to shop/inventory, soft calls included."
+      ],
+      "title": "If shop/inventory hangs, requests to shop/frontend never complete"
+    },
+    {
+      "affected_services": [
+        "shop/inventory"
+      ],
+      "base_severity": "medium",
+      "confidence": "medium",
+      "escalations": [],
+      "evidence": [
+        {
+          "fact": "ext/card-processor: 1 -> 4 requests per user request (4x)",
+          "source": null
+        },
+        {
+          "fact": "shop/catalog: 1 -> 3 requests per user request (3x)",
+          "source": null
+        },
+        {
+          "fact": "shop/checkout: 1 -> 4 requests per user request (4x)",
+          "source": null
+        },
+        {
+          "fact": "shop/inventory: 2 -> 45 requests per user request (22.5x)",
+          "source": null
+        },
+        {
+          "fact": "shop/payment: 1 -> 4 requests per user request (4x)",
+          "source": null
+        }
+      ],
+      "evidence_level": "simulated",
+      "explanation": "With shop/inventory failing fast, retries at every layer raise requests to shop/inventory from 2 to 45 per user request (22.5x). A failing service that keeps receiving this many retries recovers more slowly. This is a model estimate under the simulation assumptions listed in the report, not a measurement.",
+      "metrics": {
+        "baseline": 2.0,
+        "failed_service": "shop/inventory",
+        "mode": "error",
+        "multiplier": 22.5,
+        "under_failure": 45.0
+      },
+      "pattern": "retry_storm",
+      "rule_id": "ODNA-SIM001",
+      "severity": "medium",
+      "similar_incidents": [],
+      "suggested_fixes": [
+        "Retry at one layer only and set `connectionPool.http.maxRetries` as a budget.",
+        "Add outlier detection so failing endpoints are ejected instead of retried."
+      ],
+      "title": "If shop/inventory fails, load on shop/inventory grows 22.5x"
+    },
+    {
+      "affected_services": [
+        "shop/payment"
+      ],
+      "base_severity": "medium",
+      "confidence": "medium",
+      "escalations": [],
+      "evidence": [
+        {
+          "fact": "ext/card-processor: 1 -> 16 requests per user request (16x)",
+          "source": null
+        },
+        {
+          "fact": "shop/checkout: 1 -> 4 requests per user request (4x)",
+          "source": null
+        },
+        {
+          "fact": "shop/inventory: 2 -> 5 requests per user request (2.5x)",
+          "source": null
+        },
+        {
+          "fact": "shop/payment: 1 -> 16 requests per user request (16x)",
+          "source": null
+        }
+      ],
+      "evidence_level": "simulated",
+      "explanation": "With shop/payment failing fast, retries at every layer raise requests to shop/payment from 1 to 16 per user request (16x). A failing service that keeps receiving this many retries recovers more slowly. This is a model estimate under the simulation assumptions listed in the report, not a measurement.",
+      "metrics": {
+        "baseline": 1.0,
+        "failed_service": "shop/payment",
+        "mode": "error",
+        "multiplier": 16.0,
+        "under_failure": 16.0
+      },
+      "pattern": "retry_storm",
+      "rule_id": "ODNA-SIM001",
+      "severity": "medium",
+      "similar_incidents": [],
+      "suggested_fixes": [
+        "Retry at one layer only and set `connectionPool.http.maxRetries` as a budget.",
+        "Add outlier detection so failing endpoints are ejected instead of retried."
+      ],
+      "title": "If shop/payment fails, load on shop/payment grows 16x"
+    }
+  ],
+  "summary": {
+    "critical": 2,
+    "high": 8,
+    "info": 0,
+    "low": 7,
+    "medium": 5
+  },
+  "suppressed": [],
+  "tool": {
+    "name": "outagedna",
+    "version": "<version>"
+  },
+  "unused_suppressions": []
+}

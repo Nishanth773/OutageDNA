@@ -106,7 +106,7 @@ def test_disable_rule() -> None:
 def test_text_report_separates_evidence_levels() -> None:
     out = runner.invoke(app, ["analyze", *_args("shop-risky"), "--fail-on", "never"]).stdout
     assert "STATIC FINDINGS" in out
-    assert "SIMULATION RESULTS   none" in out
+    assert "SIMULATION RESULTS   not run" in out
     assert "EXPERIMENT RESULTS   none" in out
     assert (
         out.index("[CRITICAL]") < out.index("[HIGH]") < out.index("[MEDIUM]") < out.index("[LOW]")

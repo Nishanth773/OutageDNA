@@ -26,6 +26,13 @@
           "default": false,
           "title": "Mesh Config Supplied",
           "type": "boolean"
+        },
+        "simulation_assumptions": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Simulation Assumptions",
+          "type": "array"
         }
       },
       "required": [
