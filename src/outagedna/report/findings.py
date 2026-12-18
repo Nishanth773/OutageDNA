@@ -92,8 +92,10 @@ def _finding_lines(f: Finding) -> list[str]:
                 where = ev.source.short()
             elif f.evidence_level == EvidenceLevel.STATIC:
                 where = "(dependency file or default)"
-            else:
+            elif f.evidence_level == EvidenceLevel.SIMULATED:
                 where = "(model)"
+            else:
+                where = "(sandbox run)"
             lines.append(f"        {where:<44} {ev.fact}")
     if f.suggested_fixes:
         lines.append("  Suggested fix:")
@@ -121,6 +123,18 @@ def _simulation_lines(report: Report) -> list[str]:
     for f in report.simulation_results:
         lines += ["", *_finding_lines(f)]
     return [*lines, ""]
+
+
+def _experiment_lines(report: Report) -> list[str]:
+    if not report.experiment_results:
+        return ["EXPERIMENT RESULTS   none (experiments run only in a sandbox cluster)"]
+    lines = [
+        "EXPERIMENT RESULTS  (measured in a sandbox cluster; not counted in the summary or "
+        "exit code)"
+    ]
+    for f in report.experiment_results:
+        lines += ["", *_finding_lines(f)]
+    return lines
 
 
 def render_text(report: Report, inputs_label: str) -> str:
@@ -155,7 +169,7 @@ def render_text(report: Report, inputs_label: str) -> str:
         "Summary: " + ", ".join(f"{n} {sev}" for sev, n in counts.items()),
         "",
         *_simulation_lines(report),
-        "EXPERIMENT RESULTS   none (experiments run only in a sandbox cluster)",
+        *_experiment_lines(report),
         "",
         report.disclaimer,
     ]
