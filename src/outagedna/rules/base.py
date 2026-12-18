@@ -14,6 +14,9 @@ class RuleConfig:
     """Thresholds and switches. Defaults are documented in docs/rules.md."""
 
     disabled_rules: frozenset[str] = frozenset()
+    # ODNA-R001: worst-case requests reaching one service per user request.
+    amplification_medium: int = 9
+    amplification_high: int = 27
 
 
 @dataclass(frozen=True)
