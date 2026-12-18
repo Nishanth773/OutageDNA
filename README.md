@@ -9,11 +9,11 @@ storms, single points of failure, and missing timeouts or circuit breakers.
 
 ## Status
 
-Stage 5 (retry storms). `outagedna validate` reads the inputs and prints what it
+Stage 6 (reporting). `outagedna validate` reads the inputs and prints what it
 understood; `outagedna graph` prints the service graph with the effective policy on every
 call; `outagedna analyze` runs the retry-storm, single-point-of-failure, timeout and
-circuit-breaker rules (see [docs/rules.md](docs/rules.md)). Next: reporting polish and
-the incident library (Stages 6 and 7).
+circuit-breaker rules (see [docs/rules.md](docs/rules.md)). Next: the incident library
+(Stage 7, MVP 0.1.0).
 
 ## Usage
 
@@ -45,6 +45,20 @@ outagedna analyze \
 
 Exit codes: 0 no findings at or above `--fail-on` (or inputs understood, for `validate`),
 1 findings found, 2 input error.
+
+### Configuration and suppressions
+
+Pass `--config outagedna.toml` to `analyze` to change thresholds, disable rules or
+suppress specific findings. A suppression needs a written reason; suppressed findings
+still appear in the report (in their own section) but do not count toward the summary or
+the exit code. Suppressions that match nothing are reported so they can be removed.
+See [examples/shop-risky/outagedna.toml](examples/shop-risky/outagedna.toml).
+
+### JSON report
+
+`analyze --format json` output follows a versioned schema
+([docs/report-schema.json](docs/report-schema.json), also printed by `outagedna schema`).
+Static findings, simulation results and experiment results are separate arrays.
 
 ### dependencies.yaml
 

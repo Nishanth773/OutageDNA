@@ -1,0 +1,27 @@
+{
+  "assumptions": {
+    "amplification_high": 27,
+    "amplification_medium": 9,
+    "disabled_rules": [],
+    "istio_defaults_version": "1.32",
+    "mesh_config_supplied": false
+  },
+  "disclaimer": "These findings are configuration risk indicators derived from deterministic rules. They do not prove that a failure will occur.",
+  "experiment_results": [],
+  "findings": [],
+  "schema_version": "1",
+  "simulation_results": [],
+  "summary": {
+    "critical": 0,
+    "high": 0,
+    "info": 0,
+    "low": 0,
+    "medium": 0
+  },
+  "suppressed": [],
+  "tool": {
+    "name": "outagedna",
+    "version": "<version>"
+  },
+  "unused_suppressions": []
+}
