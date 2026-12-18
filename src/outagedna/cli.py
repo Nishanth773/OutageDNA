@@ -20,10 +20,13 @@ from outagedna.models.findings import Severity
 from outagedna.models.inventory import Inventory
 from outagedna.models.report import Report
 from outagedna.report import findings as findings_report
+from outagedna.report import simulation_text
 from outagedna.report.graph_render import render_dot, render_json, render_text
 from outagedna.report.inventory_text import render_inventory
 from outagedna.rules.base import run_rules
 from outagedna.rules.registry import ALL_RULES
+from outagedna.simulation import model as sim_model
+from outagedna.simulation.findings import simulation_findings
 
 EXIT_OK = 0
 EXIT_FINDINGS = 1
@@ -171,6 +174,13 @@ def analyze(
             "--config", "-c", help="outagedna.toml with thresholds, disabled rules, suppressions."
         ),
     ] = None,
+    simulate_failures: Annotated[
+        bool,
+        typer.Option(
+            "--simulate",
+            help="Also run the failure-scenario model (results are estimates, kept separate).",
+        ),
+    ] = False,
     with_incidents: Annotated[
         bool,
         typer.Option(
@@ -192,8 +202,16 @@ def analyze(
     service_graph = build_graph(inventory)
     config = settings.rule_config(disable)
     results = run_rules(service_graph, ALL_RULES, config)
+    assumptions: tuple[str, ...] = ()
+    if simulate_failures:
+        results += simulation_findings(service_graph, config)
+        assumptions = sim_model.ASSUMPTIONS
     report = findings_report.build_report(
-        results, config, settings.suppressions, incidents=None if with_incidents else []
+        results,
+        config,
+        settings.suppressions,
+        incidents=None if with_incidents else [],
+        simulation_assumptions=assumptions,
     )
     if output == OutputFormat.JSON:
         typer.echo(findings_report.render_json(report))
@@ -204,6 +222,56 @@ def analyze(
         threshold = Severity(fail_on.value)
         if any(f.severity >= threshold for f in report.findings):
             raise typer.Exit(EXIT_FINDINGS)
+
+
+class ModeChoice(StrEnum):
+    ERROR = "error"
+    HANG = "hang"
+    BOTH = "both"
+
+
+@app.command()
+def simulate(
+    manifests: ManifestsOption,
+    deps: DepsOption,
+    fail: Annotated[
+        str | None,
+        typer.Option("--fail", help="Service id to fail, e.g. shop/inventory. Default: each."),
+    ] = None,
+    mode: Annotated[
+        ModeChoice, typer.Option("--mode", help="How the service fails.")
+    ] = ModeChoice.BOTH,
+    output: Annotated[
+        OutputFormat, typer.Option("--format", "-f", help="Output format.")
+    ] = OutputFormat.TEXT,
+) -> None:
+    """Estimate load and waiting time when one service fails (a model, not a measurement).
+
+    Exits 0 after printing results, or 2 on input errors or an unknown service.
+    """
+    inventory = _load_clean(manifests, deps)
+    service_graph = build_graph(inventory)
+    modes = (
+        list(sim_model.FailureMode)
+        if mode == ModeChoice.BOTH
+        else [sim_model.FailureMode(mode.value)]
+    )
+    if fail is None:
+        results = [s for s in sim_model.scenarios(service_graph) if s.mode in modes]
+    else:
+        known = {n.id for n in service_graph.nodes()}
+        if fail not in known:
+            typer.echo(
+                f"error: unknown service {fail!r}; known: {', '.join(sorted(known))}", err=True
+            )
+            raise typer.Exit(EXIT_INPUT_ERROR)
+        results = [sim_model.simulate(service_graph, fail, m) for m in modes]
+    if output == OutputFormat.JSON:
+        typer.echo(simulation_text.render_json(results))
+    elif fail is None:
+        typer.echo(simulation_text.render_summary(results))
+    else:
+        typer.echo(simulation_text.render_detail(results))
 
 
 @app.command()
