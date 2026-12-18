@@ -9,11 +9,10 @@ storms, single points of failure, and missing timeouts or circuit breakers.
 
 ## Status
 
-Stage 3 (first rules). `outagedna validate` reads the inputs and prints what it
+Stage 4 (single points of failure). `outagedna validate` reads the inputs and prints what it
 understood; `outagedna graph` prints the service graph with the effective policy on every
-call; `outagedna analyze` runs the timeout and circuit-breaker rules (see
-[docs/rules.md](docs/rules.md)). Single-point-of-failure and retry-storm rules arrive in
-Stages 4 and 5.
+call; `outagedna analyze` runs the single-point-of-failure, timeout and circuit-breaker
+rules (see [docs/rules.md](docs/rules.md)). Retry-storm rules arrive in Stage 5.
 
 ## Usage
 
