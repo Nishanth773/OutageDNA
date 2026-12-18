@@ -1,0 +1,398 @@
+{
+  "$defs": {
+    "Assumptions": {
+      "additionalProperties": false,
+      "properties": {
+        "amplification_high": {
+          "title": "Amplification High",
+          "type": "integer"
+        },
+        "amplification_medium": {
+          "title": "Amplification Medium",
+          "type": "integer"
+        },
+        "disabled_rules": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Disabled Rules",
+          "type": "array"
+        },
+        "istio_defaults_version": {
+          "title": "Istio Defaults Version",
+          "type": "string"
+        },
+        "mesh_config_supplied": {
+          "default": false,
+          "title": "Mesh Config Supplied",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "istio_defaults_version",
+        "amplification_medium",
+        "amplification_high"
+      ],
+      "title": "Assumptions",
+      "type": "object"
+    },
+    "Confidence": {
+      "enum": [
+        "high",
+        "medium",
+        "low"
+      ],
+      "title": "Confidence",
+      "type": "string"
+    },
+    "Evidence": {
+      "additionalProperties": false,
+      "description": "One fact that triggered the finding, with where it came from.",
+      "properties": {
+        "fact": {
+          "title": "Fact",
+          "type": "string"
+        },
+        "source": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SourceRef"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "fact"
+      ],
+      "title": "Evidence",
+      "type": "object"
+    },
+    "EvidenceLevel": {
+      "enum": [
+        "static",
+        "simulated",
+        "measured"
+      ],
+      "title": "EvidenceLevel",
+      "type": "string"
+    },
+    "Finding": {
+      "additionalProperties": false,
+      "properties": {
+        "affected_services": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Affected Services",
+          "type": "array"
+        },
+        "base_severity": {
+          "$ref": "#/$defs/Severity"
+        },
+        "confidence": {
+          "$ref": "#/$defs/Confidence"
+        },
+        "escalations": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Escalations",
+          "type": "array"
+        },
+        "evidence": {
+          "items": {
+            "$ref": "#/$defs/Evidence"
+          },
+          "title": "Evidence",
+          "type": "array"
+        },
+        "evidence_level": {
+          "$ref": "#/$defs/EvidenceLevel",
+          "default": "static"
+        },
+        "explanation": {
+          "title": "Explanation",
+          "type": "string"
+        },
+        "metrics": {
+          "additionalProperties": true,
+          "title": "Metrics",
+          "type": "object"
+        },
+        "pattern": {
+          "$ref": "#/$defs/Pattern"
+        },
+        "rule_id": {
+          "title": "Rule Id",
+          "type": "string"
+        },
+        "severity": {
+          "$ref": "#/$defs/Severity"
+        },
+        "suggested_fixes": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Suggested Fixes",
+          "type": "array"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        }
+      },
+      "required": [
+        "rule_id",
+        "pattern",
+        "severity",
+        "base_severity",
+        "confidence",
+        "title",
+        "affected_services",
+        "explanation"
+      ],
+      "title": "Finding",
+      "type": "object"
+    },
+    "Pattern": {
+      "enum": [
+        "retry_storm",
+        "spof",
+        "missing_timeout",
+        "missing_circuit_breaker",
+        "not_analysed"
+      ],
+      "title": "Pattern",
+      "type": "string"
+    },
+    "Severity": {
+      "enum": [
+        "info",
+        "low",
+        "medium",
+        "high",
+        "critical"
+      ],
+      "title": "Severity",
+      "type": "string"
+    },
+    "SourceRef": {
+      "additionalProperties": false,
+      "description": "A location in an input file. Lines are 1-based.",
+      "properties": {
+        "file": {
+          "title": "File",
+          "type": "string"
+        },
+        "kind": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Kind"
+        },
+        "line": {
+          "title": "Line",
+          "type": "integer"
+        },
+        "name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Name"
+        },
+        "namespace": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Namespace"
+        }
+      },
+      "required": [
+        "file",
+        "line"
+      ],
+      "title": "SourceRef",
+      "type": "object"
+    },
+    "Summary": {
+      "additionalProperties": false,
+      "properties": {
+        "critical": {
+          "default": 0,
+          "title": "Critical",
+          "type": "integer"
+        },
+        "high": {
+          "default": 0,
+          "title": "High",
+          "type": "integer"
+        },
+        "info": {
+          "default": 0,
+          "title": "Info",
+          "type": "integer"
+        },
+        "low": {
+          "default": 0,
+          "title": "Low",
+          "type": "integer"
+        },
+        "medium": {
+          "default": 0,
+          "title": "Medium",
+          "type": "integer"
+        }
+      },
+      "title": "Summary",
+      "type": "object"
+    },
+    "SuppressedFinding": {
+      "additionalProperties": false,
+      "properties": {
+        "finding": {
+          "$ref": "#/$defs/Finding"
+        },
+        "reason": {
+          "title": "Reason",
+          "type": "string"
+        }
+      },
+      "required": [
+        "finding",
+        "reason"
+      ],
+      "title": "SuppressedFinding",
+      "type": "object"
+    },
+    "ToolInfo": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "const": "outagedna",
+          "default": "outagedna",
+          "title": "Name",
+          "type": "string"
+        },
+        "version": {
+          "title": "Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "version"
+      ],
+      "title": "ToolInfo",
+      "type": "object"
+    },
+    "UnusedSuppression": {
+      "additionalProperties": false,
+      "properties": {
+        "rule": {
+          "title": "Rule",
+          "type": "string"
+        },
+        "services": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Services",
+          "type": "array"
+        }
+      },
+      "required": [
+        "rule",
+        "services"
+      ],
+      "title": "UnusedSuppression",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "assumptions": {
+      "$ref": "#/$defs/Assumptions"
+    },
+    "disclaimer": {
+      "title": "Disclaimer",
+      "type": "string"
+    },
+    "experiment_results": {
+      "items": {
+        "$ref": "#/$defs/Finding"
+      },
+      "title": "Experiment Results",
+      "type": "array"
+    },
+    "findings": {
+      "items": {
+        "$ref": "#/$defs/Finding"
+      },
+      "title": "Findings",
+      "type": "array"
+    },
+    "schema_version": {
+      "const": "1",
+      "default": "1",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "simulation_results": {
+      "items": {
+        "$ref": "#/$defs/Finding"
+      },
+      "title": "Simulation Results",
+      "type": "array"
+    },
+    "summary": {
+      "$ref": "#/$defs/Summary"
+    },
+    "suppressed": {
+      "items": {
+        "$ref": "#/$defs/SuppressedFinding"
+      },
+      "title": "Suppressed",
+      "type": "array"
+    },
+    "tool": {
+      "$ref": "#/$defs/ToolInfo"
+    },
+    "unused_suppressions": {
+      "items": {
+        "$ref": "#/$defs/UnusedSuppression"
+      },
+      "title": "Unused Suppressions",
+      "type": "array"
+    }
+  },
+  "required": [
+    "tool",
+    "assumptions",
+    "disclaimer",
+    "summary",
+    "findings"
+  ],
+  "title": "Report",
+  "type": "object"
+}
