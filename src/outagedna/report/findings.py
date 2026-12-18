@@ -1,51 +1,113 @@
-"""Render analysis results. Static, simulated and measured results stay in separate sections."""
+"""Build and render analysis reports.
 
-import json
-from typing import Any
+Static, simulated and measured results always stay in separate sections.
+"""
 
 from outagedna import __version__
+from outagedna.config import Suppression
 from outagedna.ingest import istio_defaults
-from outagedna.models.findings import EvidenceLevel, Finding, Severity
+from outagedna.models.findings import EvidenceLevel, Finding
+from outagedna.models.report import (
+    Assumptions,
+    Report,
+    Summary,
+    SuppressedFinding,
+    ToolInfo,
+    UnusedSuppression,
+)
+from outagedna.rules.base import RuleConfig
 
-REPORT_SCHEMA_VERSION = "1"
 DISCLAIMER = (
     "These findings are configuration risk indicators derived from deterministic rules. "
     "They do not prove that a failure will occur."
 )
 
 
-def summary_counts(findings: list[Finding]) -> dict[str, int]:
-    order = [Severity.CRITICAL, Severity.HIGH, Severity.MEDIUM, Severity.LOW, Severity.INFO]
-    return {s.value: sum(1 for f in findings if f.severity == s) for s in order}
-
-
-def render_text(findings: list[Finding], inputs_label: str) -> str:
+def build_report(
+    findings: list[Finding],
+    config: RuleConfig,
+    suppressions: list[Suppression] | None = None,
+) -> Report:
+    suppressions = suppressions or []
     static = [f for f in findings if f.evidence_level == EvidenceLevel.STATIC]
-    lines = [
-        f"OutageDNA {__version__}  static analysis of {inputs_label}",
-        f"Istio defaults: {istio_defaults.ISTIO_VERSION} (assumed; MeshConfig not supplied)",
-        "",
-        "STATIC FINDINGS  (configuration risk indicators, not proof of failure)",
-    ]
-    if not static:
-        lines += ["", "  none"]
+    active: list[Finding] = []
+    suppressed: list[SuppressedFinding] = []
+    used: set[int] = set()
     for f in static:
-        lines.append("")
-        lines.append(f"[{f.severity.value.upper()}] {f.rule_id}  {f.title}")
-        conf = f"  Confidence: {f.confidence.value}"
-        if f.escalations:
-            conf += f"  (base {f.base_severity.value}; {', '.join(f.escalations)})"
-        lines.append(conf)
-        lines.append(f"  Why:  {f.explanation}")
-        if f.evidence:
-            lines.append("  Evidence:")
-            for ev in f.evidence:
-                where = f"{ev.source.short():<40} " if ev.source else f"{'(no file)':<40} "
-                lines.append(f"        {where}{ev.fact}")
-        if f.suggested_fixes:
-            lines.append("  Suggested fix:")
-            lines += [f"        - {fix}" for fix in f.suggested_fixes]
-    counts = summary_counts(static)
+        match = next((i for i, s in enumerate(suppressions) if s.matches(f)), None)
+        if match is None:
+            active.append(f)
+        else:
+            used.add(match)
+            suppressed.append(SuppressedFinding(finding=f, reason=suppressions[match].reason))
+    counts = {s: sum(1 for f in active if f.severity.value == s) for s in Summary.model_fields}
+    return Report(
+        tool=ToolInfo(version=__version__),
+        assumptions=Assumptions(
+            istio_defaults_version=istio_defaults.ISTIO_VERSION,
+            amplification_medium=config.amplification_medium,
+            amplification_high=config.amplification_high,
+            disabled_rules=sorted(config.disabled_rules),
+        ),
+        disclaimer=DISCLAIMER,
+        summary=Summary(**counts),
+        findings=active,
+        suppressed=suppressed,
+        unused_suppressions=[
+            UnusedSuppression(rule=s.rule, services=s.services)
+            for i, s in enumerate(suppressions)
+            if i not in used
+        ],
+        simulation_results=[f for f in findings if f.evidence_level == EvidenceLevel.SIMULATED],
+        experiment_results=[f for f in findings if f.evidence_level == EvidenceLevel.MEASURED],
+    )
+
+
+def _finding_lines(f: Finding) -> list[str]:
+    lines = [f"[{f.severity.value.upper()}] {f.rule_id}  {f.title}"]
+    conf = f"  Confidence: {f.confidence.value}"
+    if f.escalations:
+        conf += f"  (base {f.base_severity.value}; {', '.join(f.escalations)})"
+    lines.append(conf)
+    lines.append(f"  Why:  {f.explanation}")
+    if f.evidence:
+        lines.append("  Evidence:")
+        for ev in f.evidence:
+            where = ev.source.short() if ev.source else "(dependency file or default)"
+            lines.append(f"        {where:<44} {ev.fact}")
+    if f.suggested_fixes:
+        lines.append("  Suggested fix:")
+        lines += [f"        - {fix}" for fix in f.suggested_fixes]
+    return lines
+
+
+def render_text(report: Report, inputs_label: str) -> str:
+    a = report.assumptions
+    lines = [
+        f"OutageDNA {report.tool.version}  static analysis of {inputs_label}",
+        f"Istio defaults: {a.istio_defaults_version} (assumed; MeshConfig not supplied)  |  "
+        f"amplification thresholds: {a.amplification_medium}x medium, "
+        f"{a.amplification_high}x high",
+    ]
+    if a.disabled_rules:
+        lines.append(f"Disabled rules: {', '.join(a.disabled_rules)}")
+    lines += ["", "STATIC FINDINGS  (configuration risk indicators, not proof of failure)"]
+    if not report.findings:
+        lines += ["", "  none"]
+    for f in report.findings:
+        lines += ["", *_finding_lines(f)]
+    if report.suppressed:
+        lines += ["", "SUPPRESSED  (excluded from the summary and exit code)"]
+        for s in report.suppressed:
+            f = s.finding
+            lines.append(f"  [{f.severity.value.upper()}] {f.rule_id}  {f.title}")
+            lines.append(f"      reason: {s.reason}")
+    for u in report.unused_suppressions:
+        lines.append(
+            f"WARNING: suppression for {u.rule} on {', '.join(u.services)} matched nothing; "
+            "remove it if the risk is fixed"
+        )
+    counts = report.summary.model_dump()
     lines += [
         "",
         "Summary: " + ", ".join(f"{n} {sev}" for sev, n in counts.items()),
@@ -53,29 +115,10 @@ def render_text(findings: list[Finding], inputs_label: str) -> str:
         "SIMULATION RESULTS   none (simulation is not implemented yet)",
         "EXPERIMENT RESULTS   none (experiments run only in a sandbox cluster)",
         "",
-        DISCLAIMER,
+        report.disclaimer,
     ]
     return "\n".join(lines)
 
 
-def to_dict(findings: list[Finding]) -> dict[str, Any]:
-    def by(level: EvidenceLevel) -> list[dict[str, Any]]:
-        return [f.model_dump(mode="json") for f in findings if f.evidence_level == level]
-
-    return {
-        "schema_version": REPORT_SCHEMA_VERSION,
-        "tool": {"name": "outagedna", "version": __version__},
-        "assumptions": {
-            "istio_defaults_version": istio_defaults.ISTIO_VERSION,
-            "mesh_config_supplied": False,
-        },
-        "disclaimer": DISCLAIMER,
-        "summary": summary_counts(findings),
-        "findings": by(EvidenceLevel.STATIC),
-        "simulation_results": by(EvidenceLevel.SIMULATED),
-        "experiment_results": by(EvidenceLevel.MEASURED),
-    }
-
-
-def render_json(findings: list[Finding]) -> str:
-    return json.dumps(to_dict(findings), indent=2, sort_keys=True)
+def render_json(report: Report) -> str:
+    return report.model_dump_json(indent=2)

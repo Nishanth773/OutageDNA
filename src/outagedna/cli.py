@@ -3,6 +3,7 @@
 Keep this module thin: parse arguments, call into the library, render results.
 """
 
+import json
 from enum import StrEnum
 from pathlib import Path
 from typing import Annotated
@@ -10,15 +11,17 @@ from typing import Annotated
 import typer
 
 from outagedna import __version__
+from outagedna.config import load_config
 from outagedna.graph.builder import build_graph
 from outagedna.ingest.build import build_inventory
 from outagedna.ingest.errors import InputError
 from outagedna.models.findings import Severity
 from outagedna.models.inventory import Inventory
+from outagedna.models.report import Report
 from outagedna.report import findings as findings_report
 from outagedna.report.graph_render import render_dot, render_json, render_text
 from outagedna.report.inventory_text import render_inventory
-from outagedna.rules.base import RuleConfig, run_rules
+from outagedna.rules.base import run_rules
 from outagedna.rules.registry import ALL_RULES
 
 EXIT_OK = 0
@@ -161,21 +164,39 @@ def analyze(
         list[str] | None,
         typer.Option("--disable", help="Rule id to skip, e.g. ODNA-T003. Repeatable."),
     ] = None,
+    config_path: Annotated[
+        Path | None,
+        typer.Option(
+            "--config", "-c", help="outagedna.toml with thresholds, disabled rules, suppressions."
+        ),
+    ] = None,
 ) -> None:
     """Run the deterministic rules and report risk indicators.
 
     Exit codes: 0 no findings at or above --fail-on, 1 findings found, 2 input error.
     """
+    try:
+        settings = load_config(config_path)
+    except InputError as exc:
+        typer.echo(f"error: {exc}", err=True)
+        raise typer.Exit(EXIT_INPUT_ERROR) from exc
     inventory = _load_clean(manifests, deps)
     service_graph = build_graph(inventory)
-    config = RuleConfig(disabled_rules=frozenset(disable or []))
+    config = settings.rule_config(disable)
     results = run_rules(service_graph, ALL_RULES, config)
+    report = findings_report.build_report(results, config, settings.suppressions)
     if output == OutputFormat.JSON:
-        typer.echo(findings_report.render_json(results))
+        typer.echo(findings_report.render_json(report))
     else:
         label = inventory.dependencies_source.rsplit("/", 1)[0] or "."
-        typer.echo(findings_report.render_text(results, label))
+        typer.echo(findings_report.render_text(report, label))
     if fail_on != FailOn.NEVER:
         threshold = Severity(fail_on.value)
-        if any(f.severity >= threshold for f in results):
+        if any(f.severity >= threshold for f in report.findings):
             raise typer.Exit(EXIT_FINDINGS)
+
+
+@app.command()
+def schema() -> None:
+    """Print the JSON schema of the `analyze --format json` report."""
+    typer.echo(json.dumps(Report.model_json_schema(), indent=2, sort_keys=True))

@@ -1,0 +1,13 @@
+# Example config for shop-risky. Run with:
+#   outagedna analyze ... --config examples/shop-risky/outagedna.toml
+
+[rules]
+# Spread findings are tracked separately in this example.
+disabled = ["ODNA-S003"]
+amplification_medium = 9
+amplification_high = 27
+
+[[suppressions]]
+rule = "ODNA-S004"
+services = ["ext/card-processor"]
+reason = "Example: provider SLA accepted for now; fallback planned (ticket SHOP-142)"
