@@ -58,6 +58,21 @@ def test_risky_findings_match_hand_derived_expectations() -> None:
             ("ODNA-S003", "low", "shop/checkout"),
             ("ODNA-S003", "low", "shop/payment"),
             ("ODNA-S004", "medium", "ext/card-processor", "shop/payment"),
+            # Amplification: frontend->checkout 4 x checkout->payment 4 x payment->card 3 = 48,
+            # 4 x 4 = 16 to payment, and 4 x (3 mesh default x 3 app) = 36 to inventory.
+            (
+                "ODNA-R001",
+                "high",
+                "shop/frontend",
+                "shop/checkout",
+                "shop/payment",
+                "ext/card-processor",
+            ),
+            ("ODNA-R001", "medium", "shop/frontend", "shop/checkout", "shop/payment"),
+            ("ODNA-R001", "critical", "shop/frontend", "shop/checkout", "shop/inventory"),
+            ("ODNA-R003", "high", "shop/frontend", "shop/checkout"),
+            ("ODNA-R003", "high", "shop/checkout", "shop/payment"),
+            ("ODNA-R003", "high", "shop/payment", "ext/card-processor"),
         ]
     )
     assert all(f["evidence_level"] == "static" for f in data["findings"])
@@ -108,3 +123,14 @@ def test_input_errors_exit_2() -> None:
         app, ["analyze", "-m", str(root / "istio"), "-d", str(root / "dependencies.yaml")]
     )
     assert result.exit_code == EXIT_INPUT_ERROR
+
+
+def test_amplification_metric_for_card_processor() -> None:
+    data = _json("shop-risky")
+    (r001,) = [
+        f
+        for f in data["findings"]
+        if f["rule_id"] == "ODNA-R001" and f["affected_services"][-1] == "ext/card-processor"
+    ]
+    assert r001["metrics"]["amplification"] == 48
+    assert r001["metrics"]["path_tries"] == [4, 4, 3]
