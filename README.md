@@ -9,11 +9,12 @@ storms, single points of failure, and missing timeouts or circuit breakers.
 
 ## Status
 
-Stage 6 (reporting). `outagedna validate` reads the inputs and prints what it
+Version 0.1.0 (MVP, Stage 7). `outagedna validate` reads the inputs and prints what it
 understood; `outagedna graph` prints the service graph with the effective policy on every
 call; `outagedna analyze` runs the retry-storm, single-point-of-failure, timeout and
-circuit-breaker rules (see [docs/rules.md](docs/rules.md)). Next: the incident library
-(Stage 7, MVP 0.1.0).
+circuit-breaker rules (see [docs/rules.md](docs/rules.md)) and links findings to public
+postmortems with a similar mechanism (see [docs/incidents.md](docs/incidents.md)).
+Next: simulation (Stage 8).
 
 ## Usage
 
@@ -42,6 +43,11 @@ outagedna analyze \
   -m examples/shop-risky/k8s -m examples/shop-risky/istio \
   -d examples/shop-risky/dependencies.yaml --fail-on high   # --format json, --disable ODNA-T003
 ```
+
+Findings link to up to two public postmortems that describe a similar mechanism
+(`--no-incidents` turns this off). Browse them with `outagedna incidents list` and
+`outagedna incidents show <id>`. A link is context, not evidence that your system will
+fail the same way.
 
 Exit codes: 0 no findings at or above `--fail-on` (or inputs understood, for `validate`),
 1 findings found, 2 input error.

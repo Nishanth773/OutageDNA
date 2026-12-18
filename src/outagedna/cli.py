@@ -13,6 +13,7 @@ import typer
 from outagedna import __version__
 from outagedna.config import load_config
 from outagedna.graph.builder import build_graph
+from outagedna.incidents import library as incident_library
 from outagedna.ingest.build import build_inventory
 from outagedna.ingest.errors import InputError
 from outagedna.models.findings import Severity
@@ -170,6 +171,13 @@ def analyze(
             "--config", "-c", help="outagedna.toml with thresholds, disabled rules, suppressions."
         ),
     ] = None,
+    with_incidents: Annotated[
+        bool,
+        typer.Option(
+            "--incidents/--no-incidents",
+            help="Link findings to public postmortems with a similar mechanism.",
+        ),
+    ] = True,
 ) -> None:
     """Run the deterministic rules and report risk indicators.
 
@@ -184,7 +192,9 @@ def analyze(
     service_graph = build_graph(inventory)
     config = settings.rule_config(disable)
     results = run_rules(service_graph, ALL_RULES, config)
-    report = findings_report.build_report(results, config, settings.suppressions)
+    report = findings_report.build_report(
+        results, config, settings.suppressions, incidents=None if with_incidents else []
+    )
     if output == OutputFormat.JSON:
         typer.echo(findings_report.render_json(report))
     else:
@@ -200,3 +210,44 @@ def analyze(
 def schema() -> None:
     """Print the JSON schema of the `analyze --format json` report."""
     typer.echo(json.dumps(Report.model_json_schema(), indent=2, sort_keys=True))
+
+
+incidents_app = typer.Typer(
+    help="Browse the library of public postmortems that findings link to.",
+    no_args_is_help=True,
+)
+app.add_typer(incidents_app, name="incidents")
+
+
+@incidents_app.command("list")
+def incidents_list() -> None:
+    """List the verified incidents, newest first."""
+    for i in sorted(incident_library.verified_incidents(), key=lambda i: i.date, reverse=True):
+        patterns = ",".join(p.value for p in i.patterns)
+        typer.echo(f"{i.id:<30} {i.date.isoformat()}  {patterns:<12} {i.title}")
+
+
+@incidents_app.command("show")
+def incidents_show(incident_id: Annotated[str, typer.Argument(help="Incident id.")]) -> None:
+    """Show one incident: mechanism, contributing factors, reported mitigations, source."""
+    incident = next((i for i in incident_library.verified_incidents() if i.id == incident_id), None)
+    if incident is None:
+        typer.echo(f"error: no verified incident {incident_id!r}; see `incidents list`", err=True)
+        raise typer.Exit(EXIT_INPUT_ERROR)
+    lines = [
+        f"{incident.title}",
+        f"{incident.organization}, {incident.date.isoformat()}",
+        f"Source ({incident.source.kind.value}): {incident.source.url}",
+        f"Patterns: {', '.join(p.value for p in incident.patterns)}",
+    ]
+    if incident.outagedna_rules:
+        lines.append(f"Related rules: {', '.join(incident.outagedna_rules)}")
+    lines += ["", "Mechanism (our summary; read the source for the full account):"]
+    lines.append(f"  {incident.mechanism}")
+    for heading, items in [
+        ("Contributing factors", incident.contributing_factors),
+        ("Mitigations reported", incident.mitigations_reported),
+    ]:
+        if items:
+            lines += ["", f"{heading}:", *(f"  - {item}" for item in items)]
+    typer.echo("\n".join(lines))

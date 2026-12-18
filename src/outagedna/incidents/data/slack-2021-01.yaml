@@ -1,0 +1,30 @@
+id: slack-2021-01
+title: Saturated shared network gateway after the holiday break
+organization: Slack
+date: 2021-01-04
+source:
+  url: https://slack.engineering/slacks-outage-on-january-4th-2021/
+  kind: postmortem
+  publisher: Slack Engineering
+patterns: [spof]
+mechanism: >-
+  On the first working day of the year, traffic rose sharply and the AWS Transit Gateways
+  that connect Slack's VPCs did not scale fast enough and dropped packets. Every service
+  that crossed those gateways was affected at once, including the web tier and the
+  provisioning service needed to add capacity. Dashboards and alerting also crossed the
+  gateways, so they failed during the incident.
+contributing_factors:
+  - Autoscaling first removed and then tried to add about 1,200 instances, and many new
+    instances could not be provisioned in time.
+  - The provisioning service hit an open-files limit and an AWS quota under that load.
+  - Monitoring ran in a different VPC from its databases.
+mitigations_reported:
+  - AWS increased gateway capacity and is reviewing how the gateways scale.
+  - Slack will ask for gateway capacity to be raised ahead of future holidays.
+  - Dashboards will run in the same VPC as their database.
+  - Regular load tests of the provisioning service and review of health checks and
+    autoscaling settings.
+outagedna_rules: []
+verified: true
+verified_by: claude-code
+verified_on: 2026-12-18

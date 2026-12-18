@@ -1,0 +1,27 @@
+id: aws-us-east-1-2021-12
+title: Internal network congestion from client retries in US-EAST-1
+organization: Amazon Web Services
+date: 2021-12-07
+source:
+  url: https://aws.amazon.com/message/12721/
+  kind: postmortem
+  publisher: Amazon Web Services
+patterns: [retry_storm]
+mechanism: >-
+  An automated capacity scaling activity triggered unexpected behaviour in a large number
+  of clients on AWS's internal network, causing a surge of connections that congested the
+  devices linking the internal and main networks. Latency and errors made clients retry,
+  which added more connection attempts. A latent bug stopped these clients from backing
+  off as designed, so the congestion persisted.
+contributing_factors:
+  - Monitoring, internal DNS and deployment systems ran on the congested network, which
+    slowed diagnosis and remediation.
+  - The client code path had run for years without showing this behaviour.
+mitigations_reported:
+  - Disabled the scaling activities that triggered the event until fixes were deployed.
+  - A fix for the client back-off issue.
+  - Network configuration to protect the networking devices from similar congestion.
+outagedna_rules: [ODNA-R001, ODNA-R003]
+verified: true
+verified_by: claude-code
+verified_on: 2026-12-18

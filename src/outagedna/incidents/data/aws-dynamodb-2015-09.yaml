@@ -1,0 +1,29 @@
+id: aws-dynamodb-2015-09
+title: DynamoDB storage servers retrying slow metadata requests in US-East
+organization: Amazon Web Services
+date: 2015-09-20
+source:
+  url: https://aws.amazon.com/message/5467D2/
+  kind: postmortem
+  publisher: Amazon Web Services
+patterns: [retry_storm]
+mechanism: >-
+  After a short network disruption, many DynamoDB storage servers asked the internal
+  metadata service for their partition membership at once. Membership data had grown
+  with the adoption of Global Secondary Indexes, so responses took longer than the
+  servers' time limit. Servers that timed out stopped serving and retried, and those
+  retries kept the metadata service overloaded, so more servers timed out in turn.
+contributing_factors:
+  - Membership size was not monitored, and metadata capacity was not planned for it.
+  - Retrying servers took themselves out of service while they waited.
+  - Other AWS services that depend on DynamoDB were affected as well.
+mitigations_reported:
+  - Paused metadata requests to shed retry load, then added metadata capacity.
+  - Reduced the rate at which storage servers request membership data and allowed more
+    processing time per request.
+  - Split the metadata service so each instance serves only part of the storage fleet.
+  - Added monitoring of performance dimensions such as membership size.
+outagedna_rules: [ODNA-R001, ODNA-R003]
+verified: true
+verified_by: claude-code
+verified_on: 2026-12-18

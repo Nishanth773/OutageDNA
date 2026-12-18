@@ -133,6 +133,13 @@
         "severity": {
           "$ref": "#/$defs/Severity"
         },
+        "similar_incidents": {
+          "items": {
+            "$ref": "#/$defs/IncidentRef"
+          },
+          "title": "Similar Incidents",
+          "type": "array"
+        },
         "suggested_fixes": {
           "items": {
             "type": "string"
@@ -156,6 +163,42 @@
         "explanation"
       ],
       "title": "Finding",
+      "type": "object"
+    },
+    "IncidentRef": {
+      "additionalProperties": false,
+      "description": "The short form of an incident attached to a finding.",
+      "properties": {
+        "date": {
+          "format": "date",
+          "title": "Date",
+          "type": "string"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "organization": {
+          "title": "Organization",
+          "type": "string"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "url": {
+          "title": "Url",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "organization",
+        "date",
+        "url"
+      ],
+      "title": "IncidentRef",
       "type": "object"
     },
     "Pattern": {
