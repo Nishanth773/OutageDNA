@@ -42,6 +42,22 @@ def test_risky_findings_match_hand_derived_expectations() -> None:
             ("ODNA-T003", "medium", "shop/checkout", "shop/payment"),
             ("ODNA-T003", "medium", "shop/payment", "ext/card-processor"),
             ("ODNA-T003", "low", "shop/checkout", "shop/inventory"),
+            # inventory: 1 replica, hard dependency of checkout and catalog, reaches frontend.
+            (
+                "ODNA-S001",
+                "critical",
+                "shop/inventory",
+                "shop/catalog",
+                "shop/checkout",
+                "shop/frontend",
+            ),
+            ("ODNA-S002", "low", "shop/frontend"),
+            ("ODNA-S002", "low", "shop/checkout"),
+            ("ODNA-S002", "low", "shop/payment"),
+            ("ODNA-S003", "low", "shop/frontend"),
+            ("ODNA-S003", "low", "shop/checkout"),
+            ("ODNA-S003", "low", "shop/payment"),
+            ("ODNA-S004", "medium", "ext/card-processor", "shop/payment"),
         ]
     )
     assert all(f["evidence_level"] == "static" for f in data["findings"])
@@ -57,7 +73,10 @@ def test_fail_on_threshold_sets_exit_code() -> None:
     assert runner.invoke(app, ["analyze", *_args("shop-risky")]).exit_code == EXIT_FINDINGS
     assert (
         runner.invoke(app, ["analyze", *_args("shop-risky"), "--fail-on", "critical"]).exit_code
-        == 0
+        == EXIT_FINDINGS  # inventory is a critical single point of failure
+    )
+    assert (
+        runner.invoke(app, ["analyze", *_args("shop-risky"), "--fail-on", "never"]).exit_code == 0
     )
     assert (
         runner.invoke(app, ["analyze", *_args("shop-hardened"), "--fail-on", "low"]).exit_code == 0
@@ -74,7 +93,9 @@ def test_text_report_separates_evidence_levels() -> None:
     assert "STATIC FINDINGS" in out
     assert "SIMULATION RESULTS   none" in out
     assert "EXPERIMENT RESULTS   none" in out
-    assert out.index("[HIGH]") < out.index("[MEDIUM]") < out.index("[LOW]")
+    assert (
+        out.index("[CRITICAL]") < out.index("[HIGH]") < out.index("[MEDIUM]") < out.index("[LOW]")
+    )
 
 
 def test_json_output_is_deterministic() -> None:
