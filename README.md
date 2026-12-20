@@ -15,7 +15,8 @@ call; `outagedna analyze` runs the retry-storm, single-point-of-failure, timeout
 circuit-breaker rules (see [docs/rules.md](docs/rules.md)) and links findings to public
 postmortems with a similar mechanism (see [docs/incidents.md](docs/incidents.md)).
 `outagedna simulate` estimates load and waiting time when one service fails (Stage 8, see
-[docs/simulation.md](docs/simulation.md)). Next: sandbox experiments (Stage 9).
+[docs/simulation.md](docs/simulation.md)). `outagedna experiment` measures a retry storm
+in a disposable local cluster (Stage 9, see [docs/experiments.md](docs/experiments.md)).
 
 ## Usage
 
@@ -62,8 +63,21 @@ outagedna analyze ... --simulate                           # add a simulated sec
 The simulation is a deterministic model under stated assumptions. Its results are kept
 apart from static findings and never change the summary or the exit code.
 
+### Sandbox experiments
+
+```bash
+outagedna experiment plan ... --fail shop/inventory          # no cluster access
+outagedna experiment run  ... --fail shop/inventory --context kind-outagedna --out r.json
+outagedna analyze ... --experiment-results r.json             # measured section
+```
+
+`experiment run` refuses any context that is not a local cluster (kind, k3d, minikube,
+docker-desktop) and any namespace not labelled `outagedna.io/sandbox=true`, and always
+restores the failed service. Never run experiments against production. See
+[docs/experiments.md](docs/experiments.md) for a kind runbook with a demo app.
+
 Exit codes: 0 no findings at or above `--fail-on` (or inputs understood, for `validate`),
-1 findings found, 2 input error.
+1 findings found, 2 input error, 3 experiment refused by the safety gate or failed.
 
 ### Configuration and suppressions
 

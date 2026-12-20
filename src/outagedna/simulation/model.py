@@ -113,7 +113,14 @@ def _cycle_nodes(graph: ServiceGraph) -> set[str]:
     return {n for comp in graph.cycles() for n in comp}
 
 
-def simulate(graph: ServiceGraph, failed: str, mode: FailureMode) -> ScenarioResult:
+def simulate(
+    graph: ServiceGraph,
+    failed: str,
+    mode: FailureMode,
+    entrypoints: list[str] | None = None,
+) -> ScenarioResult:
+    """Fail `failed` in `mode`. `entrypoints` limits which entrypoints receive traffic."""
+    entries = graph.entrypoints() if entrypoints is None else entrypoints
     excluded = _cycle_nodes(graph)
     dag = nx.subgraph_view(graph.nx, filter_node=lambda n: n not in excluded)
     order = list(nx.lexicographical_topological_sort(dag))
@@ -148,7 +155,7 @@ def simulate(graph: ServiceGraph, failed: str, mode: FailureMode) -> ScenarioRes
     # Load, from the entrypoints down.
     def loads(with_failure: bool) -> dict[str, float]:
         load = {n: 0.0 for n in order}
-        for entry in graph.entrypoints():
+        for entry in entries:
             if entry in load:
                 load[entry] += 1.0
         for node in order:
@@ -166,7 +173,7 @@ def simulate(graph: ServiceGraph, failed: str, mode: FailureMode) -> ScenarioRes
         loads=tuple(ServiceLoad(n, baseline[n], under[n]) for n in sorted(order)),
         entrypoints={
             e: EntryOutcome(fails=e in fails, seconds=seconds.get(e, 0.0))
-            for e in graph.entrypoints()
+            for e in entries
             if e in order
         },
         excluded=tuple(sorted(excluded)),
