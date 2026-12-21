@@ -101,6 +101,9 @@ def demo_manifests(inventory: Inventory, graph: ServiceGraph, port: int) -> list
                     "url": service_url(target, port),
                     "hard": edge.criticality.value == "hard",
                     "app_retries": edge.app_retry_attempts,
+                    "app_timeout_s": (
+                        edge.app_timeout.total_seconds() if edge.app_timeout is not None else None
+                    ),
                 }
             )
         out.append(

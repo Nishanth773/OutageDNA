@@ -177,6 +177,7 @@ def _edge(
         criticality=call.criticality,
         fallback=call.fallback,
         app_retry_attempts=call.app_retries.attempts if call.app_retries else 0,
+        app_timeout=call.app_timeout,
         mesh_retries=mesh_retries,
         timeout=timeout,
         timeout_origin=timeout_origin,

@@ -13,7 +13,8 @@
       "A service fails a request when any hard call fails after its retries; soft calls fall back and do not fail the caller.",
       "Retry backoff, connection pools, circuit breaking, outlier detection and queueing are not modelled.",
       "A caller waits for its slow or failing calls one after another (worst case for time). Soft calls fail over to their fallback only after they fail, so a hanging soft call still delays the caller.",
-      "A slow call that exceeds perTryTimeout or the route timeout counts as failed for the caller."
+      "A slow call that exceeds perTryTimeout, the route timeout or appTimeout counts as failed for the caller.",
+      "appTimeout bounds each application try, all of its mesh tries included; when the application gives up, the mesh is assumed to stop that try's retries."
     ]
   },
   "disclaimer": "These findings are configuration risk indicators derived from deterministic rules. They do not prove that a failure will occur.",

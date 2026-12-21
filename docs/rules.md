@@ -19,14 +19,15 @@ Terms used below:
 
 | Rule | Fires when | Base severity | Adjustment |
 | --- | --- | --- | --- |
-| `ODNA-T001` No route timeout | A user-path call has no route `timeout` (set on the route, or Istio's default of none) | medium | high if the call has explicit retries |
+| `ODNA-T001` No route timeout | A user-path call has no route `timeout` (set on the route, or Istio's default of none) | medium | one step lower if the call declares `appTimeout` (the caller is bounded in code, but the mesh is not); one step higher if the call has explicit retries |
 | `ODNA-T002` Retries without any timeout | Explicit mesh retries, no `perTryTimeout` and no route `timeout` (any call) | high | none |
 | `ODNA-T003` No outlier detection | A user-path call whose DestinationRule is missing or has no `outlierDetection` | medium | low if the target has an effective minimum of 1 replica (ejection has nothing to fail over to) |
-| `ODNA-T004` Timeout inversion | For X -> A -> B on user paths, A -> B's worst-case latency is longer than X -> A's route timeout | medium | none; skipped when A -> B is unbounded (T001 covers it) |
+| `ODNA-T004` Timeout inversion | For X -> A -> B on user paths, A -> B's worst-case latency is longer than X -> A's budget: its route timeout or `appTimeout`, whichever is shorter | medium | none; skipped when A -> B is unbounded (T001 covers it). Confidence medium when the budget comes from `appTimeout` |
 | `ODNA-X001` Not analysed | The route policy depends on `match` conditions OutageDNA does not evaluate | info | none; T rules are skipped for that call |
 
-Worst-case latency of a call is `timeout x (1 + appRetries)` when a route timeout is set,
-otherwise `perTryTimeout x tries`, otherwise unbounded.
+Worst-case latency of a call is `(1 + appRetries) x` the longest one application try can
+take: the shortest of the route `timeout`, `perTryTimeout x (1 + mesh attempts)` and
+`appTimeout` (from `dependencies.yaml`). With none of them set it is unbounded.
 
 ## Single points of failure
 

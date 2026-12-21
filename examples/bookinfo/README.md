@@ -35,13 +35,16 @@ outagedna analyze -m examples/bookinfo/k8s -m examples/bookinfo/istio \
 - No retry-storm, timeout or circuit-breaker findings: every Bookinfo call is soft
   (the page still renders when details, reviews or ratings fail), and those rules look
   at hard calls on user paths.
-- Simulation (`ODNA-SIM002`, high): if `details`, `reviews` or `ratings` hangs,
-  `productpage` never answers. **This overstates the risk.** Bookinfo's code sets its own
-  client timeouts (3 s in `productpage`, 2.5 s or 10 s in `reviews`), and
-  `dependencies.yaml` has no field for timeouts set in application code yet, so the model
-  sees no timeout at all. From the code, the page should answer late with a section
-  missing (not measured here).
+- Simulation: no simulated findings. Bookinfo's code sets its own client timeouts, declared
+  with `appTimeout` (3 s in `productpage`, 10 s in `reviews`). If `reviews` or `ratings`
+  hangs, the model has `productpage` answer 6 s late without the reviews section (2 tries
+  of 3 s); if `details` hangs, 3 s late. Istio's
+  [fault injection task](https://istio.io/latest/docs/tasks/traffic-management/fault-injection/)
+  describes the same 3 s + 1 retry = 6 s budget, and a page that loads in about 6 seconds
+  when ratings is delayed by 7 s. That is Istio's own account, not a measurement made here.
+  Without `appTimeout` (OutageDNA 0.3.0) the model reported that `productpage` never
+  answers, which overstated the risk.
 
 Other limitations this example shows: subset routing is not evaluated (all traffic to
 `reviews-v1` is not visible to the rules), and the call graph cannot differ by version
-(`reviews-v1` does not call `ratings`; v2 and v3 do).
+(`reviews-v1` does not call `ratings`; v2 and v3 do, with timeouts of 10 s and 2.5 s).

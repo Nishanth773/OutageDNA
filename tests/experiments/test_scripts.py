@@ -48,6 +48,22 @@ def test_relay_retries_in_app_code_and_fails_on_hard_call(
     assert capsys.readouterr().out.count(fault_server.MARKER) == 9
 
 
+def test_relay_passes_app_timeout_to_each_try(monkeypatch: pytest.MonkeyPatch) -> None:
+    seen: list[float] = []
+
+    def fake_call_ok(url: str, timeout: float = relay.CALL_TIMEOUT_SECONDS) -> bool:
+        seen.append(timeout)
+        return False
+
+    monkeypatch.setattr(relay, "call_ok", fake_call_ok)
+    calls = [{"url": "http://x", "hard": True, "app_retries": 1, "app_timeout_s": 2.5}]
+    assert relay.handle(calls) == 503
+    assert seen == [2.5, 2.5]
+    seen.clear()
+    relay.handle([{"url": "http://x", "hard": False}])
+    assert seen == [relay.CALL_TIMEOUT_SECONDS]
+
+
 def test_relay_soft_call_failure_still_answers_200(monkeypatch: pytest.MonkeyPatch) -> None:
     with running(_server(fault_server)) as fault_url:
         monkeypatch.setattr(relay.Handler, "calls", [{"url": fault_url, "hard": False}])
