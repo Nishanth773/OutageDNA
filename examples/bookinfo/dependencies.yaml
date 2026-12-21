@@ -13,20 +13,27 @@ spec:
       calls:
         # productpage.py getProductDetails: on any error the page still renders, with
         # "Sorry, product details are currently unavailable for this book."
+        # send_request(..., timeout=3.0) gives up after 3 s.
         - target: details
           criticality: soft
           fallback: degraded
+          appTimeout: 3s
         # productpage.py getProductReviews: `for _ in range(2)` tries twice (1 retry in
-        # application code); on failure the page renders without reviews.
+        # application code), each with timeout=3.0; on failure the page renders without
+        # reviews.
         - target: reviews
           criticality: soft
           fallback: degraded
           appRetries:
             attempts: 1
+          appTimeout: 3s
     - name: reviews
       calls:
         # LibertyRestEndpoint.java: reviews v2 and v3 call ratings (v1 does not) and show
-        # "Ratings service is currently unavailable" when the call fails.
+        # "Ratings service is currently unavailable" when the call fails. The client
+        # timeout is 10 s in v2 (black stars) and 2.5 s in v3 (red stars); the longer one
+        # is used because the call graph cannot differ by version.
         - target: ratings
           criticality: soft
           fallback: degraded
+          appTimeout: 10s

@@ -52,7 +52,9 @@ def _edge_line(e: CallEdge) -> str:
         f"      tries {e.tries} (mesh {1 + retry.attempts}{_mark(retry.origin)}{app}), "
         f"retry on {retry.retry_on}\n"
         f"      timeout {_dur(e.timeout)}{_mark(e.timeout_origin)}, "
-        f"per-try {_dur(retry.per_try_timeout)}, worst case {_dur(e.worst_case_latency)}\n"
+        f"per-try {_dur(retry.per_try_timeout)}, "
+        + (f"app timeout {_dur(e.app_timeout)}, " if e.app_timeout is not None else "")
+        + f"worst case {_dur(e.worst_case_latency)}\n"
         f"      outlier detection {'yes' if e.has_outlier_detection else 'no'}, "
         f"retry budget {budget}"
     )
@@ -85,6 +87,7 @@ def to_dict(graph: ServiceGraph) -> dict[str, Any]:
     for e in graph.edges():
         d = e.model_dump(mode="json")
         d["timeout"] = _seconds(e.timeout)
+        d["app_timeout"] = _seconds(e.app_timeout)
         d["mesh_retries"]["per_try_timeout"] = _seconds(e.mesh_retries.per_try_timeout)
         d["tries"] = e.tries
         d["worst_case_latency"] = _seconds(e.worst_case_latency)

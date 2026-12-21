@@ -1,3 +1,5 @@
+from datetime import timedelta
+
 import pytest
 
 from outagedna.ingest.dependencies import load_dependencies
@@ -50,6 +52,8 @@ def test_valid_file(write) -> None:
         (("    - name: card-processor", "    - name: checkout"), "more than once"),
         (("apiVersion: outagedna.io/v1alpha1", "apiVersion: v2"), "apiVersion"),
         (("- name: frontend", "- name: Front_End"), "pattern"),
+        (("appRetries: {attempts: 2}", "appTimeout: 3 seconds"), r"deps\.yaml:18: .*duration"),
+        (("appRetries: {attempts: 2}", "appTimeout: 0s"), "greater than 0"),
     ],
 )
 def test_invalid_files_name_the_problem(write, change: tuple[str, str], message: str) -> None:
@@ -61,3 +65,11 @@ def test_invalid_files_name_the_problem(write, change: tuple[str, str], message:
 def test_multiple_documents_rejected(write) -> None:
     with pytest.raises(InputError, match="exactly one"):
         load_dependencies(write("deps.yaml", VALID + "---\n" + VALID))
+
+
+def test_app_timeout_is_parsed_as_a_duration(write) -> None:
+    text = VALID.replace(
+        "appRetries: {attempts: 2}", "appRetries: {attempts: 2}\n          appTimeout: 1.5s"
+    )
+    call = load_dependencies(write("deps.yaml", text)).spec.services[1].calls[0]
+    assert call.app_timeout == timedelta(seconds=1.5)

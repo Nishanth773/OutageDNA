@@ -1,9 +1,12 @@
 """Schema for the supplementary dependencies.yaml file (outagedna.io/v1alpha1)."""
 
+from datetime import timedelta
 from enum import StrEnum
 from typing import Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+from outagedna.ingest.durations import parse_duration
 
 API_VERSION = "outagedna.io/v1alpha1"
 KIND = "ServiceDependencies"
@@ -39,6 +42,20 @@ class Call(_Strict):
     criticality: Criticality = Criticality.HARD
     fallback: Fallback = Fallback.NONE
     app_retries: AppRetries | None = Field(default=None, alias="appRetries")
+    # How long application code waits for one try of this call before giving up (for
+    # example a client library timeout), as an Istio duration such as "3s". Invisible to
+    # Istio. Each application retry gets its own appTimeout.
+    app_timeout: timedelta | None = Field(default=None, alias="appTimeout")
+
+    @field_validator("app_timeout", mode="before")
+    @classmethod
+    def _parse_app_timeout(cls, value: object) -> object:
+        if value is None or isinstance(value, timedelta):
+            return value
+        parsed = parse_duration(value)
+        if parsed <= timedelta(0):
+            raise ValueError("appTimeout must be greater than 0")
+        return parsed
 
 
 class DeclaredService(_Strict):

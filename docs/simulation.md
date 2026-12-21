@@ -27,7 +27,7 @@ For each scenario it reports:
 Processed bottom-up (failure and delay) and then top-down (load) over the call graph:
 
 - A call `u -> w` is *affected* when `w` fails, or answers late beyond the call's
-  `perTryTimeout` or route `timeout`. An affected call is retried by every application
+  `perTryTimeout`, route `timeout` or `appTimeout`. An affected call is retried by every application
   retry, and by mesh retries as follows:
   - in an **error** scenario, mesh retries count only if the call's `retryOn` covers the
     status: `5xx` (500-599), `gateway-error` (502, 503, 504), `retriable-4xx` (409) or the
@@ -42,6 +42,8 @@ Processed bottom-up (failure and delay) and then top-down (load) over the call g
     `perTryTimeout`, Istio uses the route timeout per try;
   - a route timeout caps all mesh tries together: at most `ceil(timeout / try time)`
     tries fit, and the call ends at the timeout;
+  - `appTimeout` caps each application try, mesh tries included, the way the route
+    timeout does; when the application gives up, the mesh is assumed to stop that try;
   - application retries (`appRetries`) repeat the whole mesh call.
 - `u` fails when an affected **hard** call fails. Soft calls fall back, so they do not fail
   `u`, but `u` still waits for them first.

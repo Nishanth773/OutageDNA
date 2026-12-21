@@ -40,6 +40,7 @@ def edge(
     vs: bool = True,
     policy: Origin = Origin.EXPLICIT,
     retry_on: str = "5xx",
+    app_timeout: float | None = None,
 ) -> CallEdge:
     return CallEdge(
         source=source,
@@ -47,6 +48,7 @@ def edge(
         criticality=Criticality.HARD if hard else Criticality.SOFT,
         fallback=Fallback.NONE if hard else Fallback.CACHED,
         app_retry_attempts=app,
+        app_timeout=None if app_timeout is None else timedelta(seconds=app_timeout),
         mesh_retries=EdgeRetry(
             attempts=attempts,
             per_try_timeout=None if per_try is None else timedelta(seconds=per_try),

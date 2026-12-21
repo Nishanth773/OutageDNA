@@ -56,6 +56,7 @@ class CallEdge(FrozenModel):
     criticality: Criticality
     fallback: Fallback
     app_retry_attempts: int = Field(default=0, ge=0)
+    app_timeout: timedelta | None = None  # per application try, from dependencies.yaml
     mesh_retries: EdgeRetry
     timeout: timedelta | None
     timeout_origin: Origin
@@ -76,12 +77,19 @@ class CallEdge(FrozenModel):
     def worst_case_latency(self) -> timedelta | None:
         """Longest a single call can take, or None if unbounded.
 
-        Route timeout bounds everything when set. Otherwise each mesh try is bounded
-        by perTryTimeout, if any.
+        One application try is bounded by the route timeout, by perTryTimeout across all
+        mesh tries, and by appTimeout, whichever is shortest. Application retries repeat it.
         """
-        if self.timeout is not None:
-            return self.timeout * (1 + self.app_retry_attempts)
-        per_try = self.mesh_retries.per_try_timeout
-        if per_try is None:
+        per_app_try = self.app_try_limit
+        if per_app_try is None:
             return None
-        return per_try * self.tries
+        return per_app_try * (1 + self.app_retry_attempts)
+
+    @property
+    def app_try_limit(self) -> timedelta | None:
+        """Longest one application try (all of its mesh tries) can take, or None."""
+        limits = [t for t in (self.timeout, self.app_timeout) if t is not None]
+        per_try = self.mesh_retries.per_try_timeout
+        if per_try is not None:
+            limits.append(per_try * (1 + self.mesh_retries.attempts))
+        return min(limits, default=None)
