@@ -16,7 +16,7 @@ ARGS = ["-m", str(ROOT / "k8s"), "-m", str(ROOT / "istio"), "-d", str(ROOT / "de
 def test_plan_needs_no_cluster_and_states_the_gate() -> None:
     result = runner.invoke(app, ["experiment", "plan", *ARGS, "--fail", "shop/inventory"])
     assert result.exit_code == 0, result.output
-    assert "Simulation predicts 45 requests" in result.stdout
+    assert "Simulation predicts 13 requests" in result.stdout
     assert "outagedna.io/sandbox=true" in result.stdout
 
 

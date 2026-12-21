@@ -34,8 +34,8 @@ def plan(inventory: Inventory) -> ExperimentPlan:
 
 
 def test_plan_uses_simulation_for_the_chosen_entrypoint(plan: ExperimentPlan) -> None:
-    # Same derivation as the simulation tests: 2 healthy, 45 with inventory failing.
-    assert (plan.simulated_baseline, plan.simulated_under_failure) == (2, 45)
+    # Same derivation as the simulation tests: 2 healthy, 13 with inventory answering 503.
+    assert (plan.simulated_baseline, plan.simulated_under_failure) == (2, 13)
     assert plan.entrypoint == "shop/frontend"
     assert plan.workload.name == "inventory"
 

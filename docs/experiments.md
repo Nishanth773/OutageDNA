@@ -95,9 +95,12 @@ to the simulation's estimate. Severity uses the R001 thresholds on measured requ
 divided by the model's healthy baseline, and is `info` below them. Confidence is `medium`
 because the sandbox is not production.
 
-The simulation assumes every retry policy retries the failure. A measured number lower
-than the estimate usually means some `retryOn` conditions do not cover the fault status,
-by default 503. Try `--status` with other codes to see which ones your policies retry.
+The simulation counts a mesh retry only when the route's `retryOn` covers the fault status
+(by default 503), and passes `--status` to the model. A measured number that still differs
+from the estimate can come from a MeshConfig that changes Istio's default retry policy,
+from services that answer a different status than the one they received, or from
+application code that does not match `appRetries`. See "Checked against a sandbox" in
+[simulation.md](simulation.md) for a run where the two agreed.
 
 ## Limitations
 

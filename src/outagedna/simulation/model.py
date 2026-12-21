@@ -21,7 +21,12 @@ ASSUMPTIONS = (
     "Each entrypoint receives 1 request; loads are relative to the healthy baseline.",
     "Every service makes each of its calls once per request it receives, even after an "
     "earlier call failed (call order is unknown).",
-    "Every retry policy retries the failure (worst case: retryOn conditions are not evaluated).",
+    "A fast failure is an HTTP error status (503 unless chosen otherwise), and every service "
+    "that fails because of it answers its callers with the same status.",
+    "A mesh retry policy retries a fast failure only if its retryOn covers that status "
+    "(5xx, gateway-error, retriable-4xx or the code itself). Istio's mesh-wide default "
+    "names retriable-status-codes but lists no codes, so it does not retry HTTP errors. "
+    "For hangs, every retry policy is assumed to retry (worst case).",
     "A service fails a request when any hard call fails after its retries; soft calls fall "
     "back and do not fail the caller.",
     "Retry backoff, connection pools, circuit breaking, outlier detection and queueing are "
@@ -71,6 +76,7 @@ class ScenarioResult:
     excluded: tuple[str, ...]  # services in call cycles, left out of the model
     uses_defaults: bool  # an edge on a failing call relied on an Istio default
     uncertain_policy: bool  # an edge on a failing call has an uncertain route policy
+    status: int | None = None  # HTTP status of a fast failure; None for hangs
 
     def load(self, service: str) -> ServiceLoad | None:
         return next((x for x in self.loads if x.service == service), None)
@@ -81,9 +87,33 @@ class ScenarioResult:
         return max(grown, key=lambda x: (x.multiplier, x.service), default=None)
 
 
-def failing_call(edge: CallEdge, callee_seconds: float) -> CallOutcome:
+def retries_status(retry_on: str, status: int) -> bool:
+    """Whether an Envoy/Istio `retryOn` value retries an HTTP response with `status`.
+
+    Per Envoy's router filter docs (x-envoy-retry-on): `5xx` covers any 5xx response,
+    `gateway-error` covers 502, 503 and 504, `retriable-4xx` covers 409, and
+    `retriable-status-codes` covers only the codes listed in the policy. Istio turns a
+    numeric code in `retryOn` into such a listed code. `connect-failure`, `refused-stream`
+    and `reset` apply only when no response arrives, and `unavailable` and `cancelled` are
+    gRPC statuses, so none of them retries a plain HTTP error response.
+    """
+    for token in (t.strip().lower() for t in retry_on.split(",")):
+        if token == "5xx" and 500 <= status <= 599:
+            return True
+        if token == "gateway-error" and status in (502, 503, 504):
+            return True
+        if token == "retriable-4xx" and status == 409:
+            return True
+        if token.isdigit() and int(token) == status:
+            return True
+    return False
+
+
+def failing_call(edge: CallEdge, callee_seconds: float, status: int | None = None) -> CallOutcome:
     """Attempts and duration of a call whose target fails after `callee_seconds`.
 
+    `status` is the HTTP error a fast failure answers with; mesh retries are counted only
+    if the edge's retryOn covers it. With `status` None (a hang), every retry is counted.
     Mesh tries are cut short by perTryTimeout and, together, by the route timeout.
     Istio's perTryTimeout defaults to the route timeout, so with only a route timeout and
     a callee that never answers, the first try uses up the whole timeout.
@@ -91,7 +121,8 @@ def failing_call(edge: CallEdge, callee_seconds: float) -> CallOutcome:
     route = edge.timeout.total_seconds() if edge.timeout is not None else math.inf
     per_try = edge.mesh_retries.per_try_timeout
     try_seconds = min(callee_seconds, per_try.total_seconds() if per_try else route)
-    mesh_tries = 1 + edge.mesh_retries.attempts
+    retried = status is None or retries_status(edge.mesh_retries.retry_on, status)
+    mesh_tries = 1 + edge.mesh_retries.attempts if retried else 1
     if try_seconds > 0 and not math.isinf(route):
         mesh_tries = min(mesh_tries, max(1, math.ceil(route / try_seconds)))
     mesh_seconds = min(route, mesh_tries * try_seconds) if try_seconds else 0.0
@@ -118,8 +149,13 @@ def simulate(
     failed: str,
     mode: FailureMode,
     entrypoints: list[str] | None = None,
+    status: int = 503,
 ) -> ScenarioResult:
-    """Fail `failed` in `mode`. `entrypoints` limits which entrypoints receive traffic."""
+    """Fail `failed` in `mode`. `entrypoints` limits which entrypoints receive traffic.
+
+    `status` is the HTTP error a fast failure (mode ERROR) answers with.
+    """
+    fast_status = status if mode == FailureMode.ERROR else None
     entries = graph.entrypoints() if entrypoints is None else entrypoints
     excluded = _cycle_nodes(graph)
     dag = nx.subgraph_view(graph.nx, filter_node=lambda n: n not in excluded)
@@ -142,7 +178,7 @@ def simulate(
             edge = graph.edge(node, succ)
             late = seconds[succ]
             if succ in fails or late > _call_limit(edge):
-                outcome = failing_call(edge, late)
+                outcome = failing_call(edge, late, fast_status)
                 outcomes[node, succ] = outcome
                 if edge.criticality == Criticality.HARD:
                     fails.add(node)
@@ -182,11 +218,12 @@ def simulate(
             for e in used
         ),
         uncertain_policy=any(e.policy_origin == Origin.UNKNOWN for e in used),
+        status=fast_status,
     )
 
 
-def scenarios(graph: ServiceGraph) -> list[ScenarioResult]:
+def scenarios(graph: ServiceGraph, status: int = 503) -> list[ScenarioResult]:
     """Every non-entrypoint service outside cycles, failed in each mode, in a stable order."""
     excluded = _cycle_nodes(graph)
     targets = [n.id for n in graph.nodes() if not n.is_entrypoint and n.id not in excluded]
-    return [simulate(graph, t, mode) for t in targets for mode in FailureMode]
+    return [simulate(graph, t, mode, status=status) for t in targets for mode in FailureMode]
