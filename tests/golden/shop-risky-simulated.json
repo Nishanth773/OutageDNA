@@ -8,7 +8,8 @@
     "simulation_assumptions": [
       "Each entrypoint receives 1 request; loads are relative to the healthy baseline.",
       "Every service makes each of its calls once per request it receives, even after an earlier call failed (call order is unknown).",
-      "Every retry policy retries the failure (worst case: retryOn conditions are not evaluated).",
+      "A fast failure is an HTTP error status (503 unless chosen otherwise), and every service that fails because of it answers its callers with the same status.",
+      "A mesh retry policy retries a fast failure only if its retryOn covers that status (5xx, gateway-error, retriable-4xx or the code itself). Istio's mesh-wide default names retriable-status-codes but lists no codes, so it does not retry HTTP errors. For hangs, every retry policy is assumed to retry (worst case).",
       "A service fails a request when any hard call fails after its retries; soft calls fall back and do not fail the caller.",
       "Retry backoff, connection pools, circuit breaking, outlier detection and queueing are not modelled.",
       "A caller waits for its slow or failing calls one after another (worst case for time). Soft calls fail over to their fallback only after they fail, so a hanging soft call still delays the caller.",
@@ -1041,50 +1042,6 @@
   "simulation_results": [
     {
       "affected_services": [
-        "ext/card-processor"
-      ],
-      "base_severity": "high",
-      "confidence": "medium",
-      "escalations": [],
-      "evidence": [
-        {
-          "fact": "ext/card-processor: 1 -> 48 requests per user request (48x)",
-          "source": null
-        },
-        {
-          "fact": "shop/checkout: 1 -> 4 requests per user request (4x)",
-          "source": null
-        },
-        {
-          "fact": "shop/inventory: 2 -> 5 requests per user request (2.5x)",
-          "source": null
-        },
-        {
-          "fact": "shop/payment: 1 -> 16 requests per user request (16x)",
-          "source": null
-        }
-      ],
-      "evidence_level": "simulated",
-      "explanation": "With ext/card-processor failing fast, retries at every layer raise requests to ext/card-processor from 1 to 48 per user request (48x). A failing service that keeps receiving this many retries recovers more slowly. This is a model estimate under the simulation assumptions listed in the report, not a measurement.",
-      "metrics": {
-        "baseline": 1.0,
-        "failed_service": "ext/card-processor",
-        "mode": "error",
-        "multiplier": 48.0,
-        "under_failure": 48.0
-      },
-      "pattern": "retry_storm",
-      "rule_id": "ODNA-SIM001",
-      "severity": "high",
-      "similar_incidents": [],
-      "suggested_fixes": [
-        "Retry at one layer only and set `connectionPool.http.maxRetries` as a budget.",
-        "Add outlier detection so failing endpoints are ejected instead of retried."
-      ],
-      "title": "If ext/card-processor fails, load on ext/card-processor grows 48x"
-    },
-    {
-      "affected_services": [
         "shop/catalog",
         "shop/frontend"
       ],
@@ -1133,18 +1090,15 @@
     },
     {
       "affected_services": [
-        "shop/inventory"
+        "ext/card-processor",
+        "shop/payment"
       ],
       "base_severity": "medium",
       "confidence": "medium",
       "escalations": [],
       "evidence": [
         {
-          "fact": "ext/card-processor: 1 -> 4 requests per user request (4x)",
-          "source": null
-        },
-        {
-          "fact": "shop/catalog: 1 -> 3 requests per user request (3x)",
+          "fact": "ext/card-processor: 1 -> 16 requests per user request (16x)",
           "source": null
         },
         {
@@ -1152,22 +1106,22 @@
           "source": null
         },
         {
-          "fact": "shop/inventory: 2 -> 45 requests per user request (22.5x)",
+          "fact": "shop/inventory: 2 -> 5 requests per user request (2.5x)",
           "source": null
         },
         {
-          "fact": "shop/payment: 1 -> 4 requests per user request (4x)",
+          "fact": "shop/payment: 1 -> 16 requests per user request (16x)",
           "source": null
         }
       ],
       "evidence_level": "simulated",
-      "explanation": "With shop/inventory failing fast, retries at every layer raise requests to shop/inventory from 2 to 45 per user request (22.5x). A failing service that keeps receiving this many retries recovers more slowly. This is a model estimate under the simulation assumptions listed in the report, not a measurement.",
+      "explanation": "With ext/card-processor failing fast, retries at every layer raise requests to shop/payment from 1 to 16 per user request (16x). A failing service that keeps receiving this many retries recovers more slowly. This is a model estimate under the simulation assumptions listed in the report, not a measurement.",
       "metrics": {
-        "baseline": 2.0,
-        "failed_service": "shop/inventory",
+        "baseline": 1.0,
+        "failed_service": "ext/card-processor",
         "mode": "error",
-        "multiplier": 22.5,
-        "under_failure": 45.0
+        "multiplier": 16.0,
+        "under_failure": 16.0
       },
       "pattern": "retry_storm",
       "rule_id": "ODNA-SIM001",
@@ -1177,7 +1131,7 @@
         "Retry at one layer only and set `connectionPool.http.maxRetries` as a budget.",
         "Add outlier detection so failing endpoints are ejected instead of retried."
       ],
-      "title": "If shop/inventory fails, load on shop/inventory grows 22.5x"
+      "title": "If ext/card-processor fails, load on shop/payment grows 16x"
     },
     {
       "affected_services": [

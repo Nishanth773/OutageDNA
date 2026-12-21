@@ -266,6 +266,9 @@ def simulate(
     mode: Annotated[
         ModeChoice, typer.Option("--mode", help="How the service fails.")
     ] = ModeChoice.BOTH,
+    status: Annotated[
+        int, typer.Option("--status", help="HTTP status a fast failure (mode error) answers.")
+    ] = 503,
     output: Annotated[
         OutputFormat, typer.Option("--format", "-f", help="Output format.")
     ] = OutputFormat.TEXT,
@@ -282,7 +285,7 @@ def simulate(
         else [sim_model.FailureMode(mode.value)]
     )
     if fail is None:
-        results = [s for s in sim_model.scenarios(service_graph) if s.mode in modes]
+        results = [s for s in sim_model.scenarios(service_graph, status=status) if s.mode in modes]
     else:
         known = {n.id for n in service_graph.nodes()}
         if fail not in known:
@@ -290,7 +293,7 @@ def simulate(
                 f"error: unknown service {fail!r}; known: {', '.join(sorted(known))}", err=True
             )
             raise typer.Exit(EXIT_INPUT_ERROR)
-        results = [sim_model.simulate(service_graph, fail, m) for m in modes]
+        results = [sim_model.simulate(service_graph, fail, m, status=status) for m in modes]
     if output == OutputFormat.JSON:
         typer.echo(simulation_text.render_json(results))
     elif fail is None:

@@ -39,6 +39,7 @@ def edge(
     hard: bool = True,
     vs: bool = True,
     policy: Origin = Origin.EXPLICIT,
+    retry_on: str = "5xx",
 ) -> CallEdge:
     return CallEdge(
         source=source,
@@ -49,7 +50,7 @@ def edge(
         mesh_retries=EdgeRetry(
             attempts=attempts,
             per_try_timeout=None if per_try is None else timedelta(seconds=per_try),
-            retry_on="5xx",
+            retry_on=retry_on,
             origin=retry_origin,
             source=VS if retry_origin == Origin.EXPLICIT else None,
         ),
