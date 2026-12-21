@@ -197,3 +197,28 @@ def test_findings_are_simulated_and_thresholded() -> None:
 def test_disabled_simulation_rule_is_skipped() -> None:
     cfg = RuleConfig(disabled_rules=frozenset({"ODNA-SIM002"}))
     assert {f.rule_id for f in simulation_findings(graph(_chain()), cfg)} == {"ODNA-SIM001"}
+
+
+def test_app_timeout_bounds_a_hang_per_app_try() -> None:
+    # c hangs. b gives up after 10s (soft, so b answers late). a waits 3s per app try and
+    # tries twice: the 10s answer is too late both times, so a waits 2 x 3s = 6s. The mesh
+    # default would retry the hang, but no second mesh try fits in 3s, so c sees 1 request
+    # per b request and b sees 2 requests per a request.
+    g = graph(
+        [
+            edge("a", "b", timeout=None, app=1, app_timeout=3.0, hard=False),
+            edge("b", "c", timeout=None, app_timeout=10.0, hard=False),
+        ]
+    )
+    s = simulate(g, "c", HANG)
+    assert s.entrypoints["a"].seconds == 6.0
+    assert not s.entrypoints["a"].fails
+    assert s.load("b").under_failure == 2.0
+
+
+def test_app_timeout_alone_ends_an_unbounded_wait() -> None:
+    g = graph([edge("a", "b", timeout=None, app_timeout=3.0, hard=False)])
+    s = simulate(g, "b", HANG)
+    assert s.entrypoints["a"].seconds == 3.0
+    findings = simulation_findings(g, RuleConfig())
+    assert not [f for f in findings if f.rule_id == "ODNA-SIM002"]

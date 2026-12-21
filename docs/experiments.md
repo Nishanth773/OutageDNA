@@ -49,7 +49,7 @@ apply its real retry policy. (Source: `networking/v1alpha3/virtual_service.proto
 
 The examples use placeholder images, so `experiment demo-manifests` generates a stand-in
 for every internal service: a small Python relay (`python:3.12-alpine`, standard library
-only) that makes the calls listed in `dependencies.yaml`, applies `appRetries` in
+only) that makes the calls listed in `dependencies.yaml`, applies `appRetries` and `appTimeout` in
 application code and answers 503 when a hard call fails. Mesh retries and timeouts come
 from the Istio sidecars and the example's own VirtualServices. Calls to external services
 are skipped (treated as successful).

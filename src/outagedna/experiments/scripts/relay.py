@@ -4,7 +4,8 @@ Implements one service from dependencies.yaml: for every request it makes each c
 call in order, retrying in application code `app_retries` times, and answers 503 if a hard
 call still fails. Mesh retries and timeouts come from the Istio sidecar, not from here.
 Configuration comes from the CALLS environment variable, a JSON list of
-{"url": ..., "hard": bool, "app_retries": int}. Standard library only.
+{"url": ..., "hard": bool, "app_retries": int, "app_timeout_s": float | null}.
+Standard library only.
 """
 
 import json
@@ -17,9 +18,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 CALL_TIMEOUT_SECONDS = 60.0  # the mesh, not the app, is expected to bound calls
 
 
-def call_ok(url: str) -> bool:
+def call_ok(url: str, timeout: float = CALL_TIMEOUT_SECONDS) -> bool:
     try:
-        with urllib.request.urlopen(url, timeout=CALL_TIMEOUT_SECONDS) as resp:
+        with urllib.request.urlopen(url, timeout=timeout) as resp:
             return bool(200 <= resp.status < 300)
     except (urllib.error.URLError, TimeoutError, ConnectionError):
         return False
@@ -29,7 +30,9 @@ def handle(calls: list[dict[str, object]]) -> int:
     failed_hard = False
     for call in calls:
         tries = 1 + int(call.get("app_retries", 0))  # type: ignore[call-overload]
-        ok = any(call_ok(str(call["url"])) for _ in range(tries))
+        app_timeout = call.get("app_timeout_s")
+        timeout = float(app_timeout) if app_timeout else CALL_TIMEOUT_SECONDS  # type: ignore[arg-type]
+        ok = any(call_ok(str(call["url"]), timeout) for _ in range(tries))
         if not ok and call.get("hard", True):
             failed_hard = True  # keep making the other calls, like the simulation model
     return 503 if failed_hard else 200
