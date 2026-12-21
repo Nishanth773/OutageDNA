@@ -110,6 +110,10 @@ def iter_yaml_files(paths: Iterable[Path]) -> Iterator[Path]:
 def load_paths(paths: Iterable[Path], base: Path | None = None) -> list[RawDocument]:
     docs: list[RawDocument] = []
     for file in iter_yaml_files(paths):
-        shown = str(file.relative_to(base)) if base and file.is_relative_to(base) else str(file)
+        shown = (
+            file.relative_to(base).as_posix()
+            if base and file.is_relative_to(base)
+            else file.as_posix()
+        )
         docs.extend(load_file(file, shown))
     return docs

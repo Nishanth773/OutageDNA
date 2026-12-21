@@ -1,4 +1,5 @@
 import json
+from pathlib import Path
 
 from typer.testing import CliRunner
 
@@ -6,6 +7,22 @@ from outagedna.cli import EXIT_INPUT_ERROR, app
 from tests.conftest import EXAMPLES
 
 runner = CliRunner()
+
+INVENTORY_5XX_VS = """\
+apiVersion: networking.istio.io/v1
+kind: VirtualService
+metadata:
+  name: inventory
+  namespace: shop
+spec:
+  hosts: [inventory]
+  http:
+    - route:
+        - destination: {host: inventory}
+      retries:
+        attempts: 2
+        retryOn: 5xx
+"""
 
 
 def _args(name: str) -> list[str]:
@@ -24,7 +41,7 @@ def test_summary_lists_every_scenario() -> None:
     result = runner.invoke(app, ["simulate", *_args("shop-risky")])
     assert result.exit_code == 0, result.output
     assert "not measurements" in result.stdout
-    assert "shop/inventory           error  shop/inventory 22.5x" in result.stdout
+    assert "shop/inventory           error  shop/inventory 6.5x" in result.stdout
 
 
 def test_detail_json_matches_hand_derivation() -> None:
@@ -38,12 +55,41 @@ def test_detail_json_matches_hand_derivation() -> None:
     assert data["evidence_level"] == "simulated"
     (scenario,) = data["scenarios"]
     loads = {x["service"]: (x["healthy"], x["under_failure"]) for x in scenario["loads"]}
-    # frontend -> checkout 4 tries (checkout fails); checkout -> inventory 3 mesh x 3 app = 9:
-    # 36. frontend -> catalog (soft, catalog fails) 3 tries; catalog -> inventory 3: 9.
-    # Healthy inventory load: 1 via checkout + 1 via catalog = 2.
-    assert loads["shop/inventory"] == (2, 45)
+    # The failure answers 503. frontend -> checkout retries 5xx: 4 tries. checkout ->
+    # inventory has only Istio's mesh default, which retries no HTTP status: 1 mesh x 3 app
+    # = 3, so 12 via checkout. frontend -> catalog (soft) and catalog -> inventory use the
+    # mesh default too: 1 x 1 = 1. Total 13, as measured in a kind sandbox on 2026-12-21
+    # (260 requests for 20 user requests). Healthy: 1 via checkout + 1 via catalog = 2.
+    assert scenario["error_status"] == 503
+    assert loads["shop/inventory"] == (2, 13)
     assert loads["shop/payment"] == (1, 4)
     assert scenario["entrypoints"]["shop/frontend"] == {"fails": True, "seconds": 0.0}
+
+
+def _inventory_error_load(extra: list[str]) -> float:
+    result = runner.invoke(
+        app,
+        ["simulate", *_args("shop-risky"), "--fail", "shop/inventory", "--mode", "error",
+         "--format", "json", *extra],
+    )  # fmt: skip
+    assert result.exit_code == 0, result.output
+    loads = json.loads(result.stdout)["scenarios"][0]["loads"]
+    return next(x["under_failure"] for x in loads if x["service"] == "shop/inventory")
+
+
+def test_status_not_covered_by_any_retry_on_leaves_only_app_retries() -> None:
+    # 409 is not 5xx and no route lists it: frontend -> checkout 1 try, checkout ->
+    # inventory 1 mesh x 3 app = 3; catalog path 1. Total 4.
+    assert _inventory_error_load(["--status", "409"]) == 4
+
+
+def test_explicit_5xx_policy_on_inventory_is_counted(tmp_path: Path) -> None:
+    # Add a VirtualService for inventory: attempts 2, retryOn 5xx. checkout -> inventory
+    # becomes 3 mesh x 3 app = 9, so 36 via checkout; frontend -> catalog still 1 try
+    # (mesh default), catalog -> inventory 3: 3. Total 39, as measured in a kind sandbox
+    # on 2026-12-21 with the same VirtualService applied (780 for 20 user requests).
+    (tmp_path / "inventory-vs.yaml").write_text(INVENTORY_5XX_VS, encoding="utf-8")
+    assert _inventory_error_load(["-m", str(tmp_path)]) == 39
 
 
 def test_hang_reports_unbounded_wait_as_null() -> None:
@@ -75,8 +121,10 @@ def test_analyze_simulate_keeps_results_separate_from_static() -> None:
     assert sim["assumptions"]["simulation_assumptions"]
     got = sorted((f["rule_id"], f["metrics"]["failed_service"]) for f in sim["simulation_results"])
     assert got == [
-        ("ODNA-SIM001", "ext/card-processor"),  # 48x
-        ("ODNA-SIM001", "shop/inventory"),  # 22.5x
+        # card-processor's 503 is not retried by its VirtualService's default retryOn, so
+        # the peak is payment: 4 frontend tries x 4 checkout tries = 16x.
+        ("ODNA-SIM001", "ext/card-processor"),  # 16x on shop/payment
+        # shop/inventory error is 6.5x (13 / 2), below the 9x threshold: no SIM001.
         ("ODNA-SIM001", "shop/payment"),  # 16x
         ("ODNA-SIM002", "shop/catalog"),  # soft call without timeout
         ("ODNA-SIM002", "shop/inventory"),  # via catalog

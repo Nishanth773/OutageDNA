@@ -4,18 +4,69 @@ import math
 
 import pytest
 
+from outagedna.ingest import istio_defaults
 from outagedna.models.inventory import Origin
 from outagedna.rules.base import RuleConfig
 from outagedna.simulation.findings import simulation_findings
 from outagedna.simulation.model import (
     FailureMode,
     failing_call,
+    retries_status,
     scenarios,
     simulate,
 )
 from tests.rules.helpers import edge, graph
 
 ERROR, HANG = FailureMode.ERROR, FailureMode.HANG
+MESH_DEFAULT = istio_defaults.MESH_DEFAULT_RETRY_ON
+VS_DEFAULT = istio_defaults.VIRTUAL_SERVICE_DEFAULT_RETRY_ON
+
+
+# --- retry conditions ------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("retry_on", "status", "retried"),
+    [
+        ("5xx", 503, True),
+        ("5xx", 500, True),
+        ("5xx", 409, False),
+        ("gateway-error", 503, True),
+        ("gateway-error", 500, False),
+        ("retriable-4xx", 409, True),
+        ("503,reset", 503, True),
+        ("503,reset", 502, False),
+        (" 5XX , connect-failure", 503, True),
+        # Only no-response or gRPC conditions: an HTTP error response is never retried.
+        ("connect-failure,refused-stream,reset", 503, False),
+        ("unavailable,cancelled", 503, False),
+        # Istio's mesh default names retriable-status-codes but lists no codes.
+        (MESH_DEFAULT, 503, False),
+        (VS_DEFAULT, 503, False),
+    ],
+)
+def test_retries_status(retry_on: str, status: int, retried: bool) -> None:
+    assert retries_status(retry_on, status) is retried
+
+
+def test_fast_failure_not_covered_by_retry_on_gets_one_mesh_try() -> None:
+    # Mesh default does not retry 503: 1 mesh try x 3 app tries.
+    e = edge("a", "b", attempts=2, app=2, retry_on=MESH_DEFAULT, timeout=None)
+    assert failing_call(e, 0.0, 503).attempts == 3
+    # A hang (status None) keeps the worst case: 3 mesh x 3 app.
+    assert failing_call(e, 0.0, None).attempts == 9
+
+
+def test_simulate_uses_the_chosen_status() -> None:
+    # a -> b retries only 503 (3 tries); b fails fast.
+    g = graph([edge("a", "b", attempts=2, retry_on="503", timeout=None)])
+    load = simulate(g, "b", ERROR).load("b")
+    assert load is not None and load.under_failure == 3
+    other = simulate(g, "b", ERROR, status=500)
+    load = other.load("b")
+    assert load is not None and load.under_failure == 1
+    assert other.status == 500
+    assert simulate(g, "b", HANG).status is None
 
 
 # --- one call --------------------------------------------------------------------------

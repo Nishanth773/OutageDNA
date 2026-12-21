@@ -47,9 +47,9 @@ def build_inventory(
     base: Path | None = None,
 ) -> Inventory:
     deps_shown = (
-        str(dependencies_path.relative_to(base))
+        dependencies_path.relative_to(base).as_posix()
         if base and dependencies_path.is_relative_to(base)
-        else str(dependencies_path)
+        else dependencies_path.as_posix()
     )
     deps = load_dependencies(dependencies_path, deps_shown)
     default_ns = deps.spec.default_namespace

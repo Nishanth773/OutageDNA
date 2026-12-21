@@ -13,7 +13,7 @@ not change the static findings, the summary counts or the exit code.
 For every service that is not an entrypoint, and not in a call cycle, the model makes that
 service fail in two ways:
 
-- **error**: it fails fast (connection refused, immediate error).
+- **error**: it fails fast with an HTTP error status, 503 unless `--status` says otherwise.
 - **hang**: it accepts requests and never answers.
 
 For each scenario it reports:
@@ -27,8 +27,17 @@ For each scenario it reports:
 Processed bottom-up (failure and delay) and then top-down (load) over the call graph:
 
 - A call `u -> w` is *affected* when `w` fails, or answers late beyond the call's
-  `perTryTimeout` or route `timeout`. An affected call is retried by every mesh and
-  application retry, with these limits:
+  `perTryTimeout` or route `timeout`. An affected call is retried by every application
+  retry, and by mesh retries as follows:
+  - in an **error** scenario, mesh retries count only if the call's `retryOn` covers the
+    status: `5xx` (500-599), `gateway-error` (502, 503, 504), `retriable-4xx` (409) or the
+    code itself, such as `503`. `connect-failure`, `refused-stream` and `reset` need a
+    missing response, and `unavailable` and `cancelled` are gRPC statuses, so they never
+    retry an HTTP error response. Istio's mesh-wide default (used where no VirtualService
+    sets `retries`) names `retriable-status-codes` but lists no codes, so it retries no
+    HTTP error. Services that fail because of the failure are assumed to answer with the
+    same status;
+  - in a **hang** scenario every mesh retry is counted (worst case), with these limits:
   - each mesh try lasts `min(time until w fails, perTryTimeout)`; with no
     `perTryTimeout`, Istio uses the route timeout per try;
   - a route timeout caps all mesh tries together: at most `ceil(timeout / try time)`
@@ -42,9 +51,25 @@ Processed bottom-up (failure and delay) and then top-down (load) over the call g
   receives; an affected call sends `attempts` requests instead of 1.
 
 The full list of assumptions is printed with every result and stored in the report under
-`assumptions.simulation_assumptions`. The main simplifications are: every retry policy is
-assumed to retry the failure (`retryOn` is not evaluated); retry backoff, connection pools,
-circuit breaking, outlier detection and queueing are not modelled.
+`assumptions.simulation_assumptions`. The main simplifications are: a fast failure is one
+HTTP status that spreads unchanged to callers; for hangs every retry policy is assumed to
+retry; retry backoff, connection pools, circuit breaking, outlier detection and queueing
+are not modelled. A cluster's MeshConfig can override Istio's default retry policy, which
+OutageDNA cannot see offline.
+
+### Checked against a sandbox
+
+On 2026-12-21 the `shop-risky` example ran in a local kind cluster (Istio 1.32.2) with
+inventory replaced by a server answering 503, 20 user requests each:
+
+| Setup | Measured per user request | Model before this check | Model now |
+| --- | --- | --- | --- |
+| Example as shipped | 13 | 45 | 13 |
+| Plus a VirtualService on inventory: `attempts: 2`, `retryOn: 5xx` | 39 | 45 | 39 |
+
+The checkout sidecar's Envoy route for inventory showed `retryOn:
+connect-failure,refused-stream,unavailable,cancelled,retriable-status-codes` with no
+retriable status codes, which is why the default policy did not retry.
 
 ## Simulated findings
 
@@ -65,7 +90,9 @@ service. The simulation adds three things R001 does not have:
 - it lets failure spread only through hard calls, so retries fire only where calls fail,
 - it accounts for timeouts, which cut retries short when a service hangs.
 
-In `examples/shop-risky`, R001 reports 36x to `shop/inventory` through checkout. The
-simulation shows 2 -> 45 requests (22.5x) when inventory fails, because catalog also
-retries it. It also finds that a hanging `shop/catalog` makes the frontend wait without
-limit even though that call is soft, because it has no timeout.
+In `examples/shop-risky`, R001 reports 36x to `shop/inventory` through checkout, as a worst
+case that assumes every retry policy retries. The simulation shows 2 -> 13 requests (6.5x)
+when inventory answers 503, because the checkout -> inventory and catalog paths use Istio's
+default retry policy, which does not retry HTTP errors. It also finds that a hanging
+`shop/catalog` makes the frontend wait without limit even though that call is soft,
+because it has no timeout.
