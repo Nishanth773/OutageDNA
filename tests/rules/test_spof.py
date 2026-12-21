@@ -9,6 +9,7 @@ from outagedna.rules.spof import (
     check_external_without_fallback,
     check_no_disruption_budget,
     check_no_spread,
+    check_replicas_unknown,
     check_single_replica,
 )
 from tests.rules.helpers import edge, graph, node
@@ -122,3 +123,26 @@ def test_s004_soft_call_with_fallback_is_fine() -> None:
     assert (
         check_external_without_fallback(graph([edge("a", "x", hard=False)], x=_ext("x")), CFG) == []
     )
+
+
+# ODNA-X002 -------------------------------------------------------------------
+def test_x002_reports_service_with_several_workloads() -> None:
+    reviews = _n("b", replicas=None, workloads=["Deployment/b-v1", "Deployment/b-v2"])
+    (f,) = check_replicas_unknown(graph([edge("a", "b")], b=reviews), CFG)
+    assert (f.rule_id, f.severity, f.pattern) == ("ODNA-X002", Severity.INFO, Pattern.NOT_ANALYSED)
+    assert f.affected_services == ["b"]
+    assert "selects 2 workloads" in f.explanation
+    assert [e.fact for e in f.evidence] == [
+        "Service selects Deployment/b-v1",
+        "Service selects Deployment/b-v2",
+    ]
+
+
+def test_x002_reports_service_without_workload() -> None:
+    (f,) = check_replicas_unknown(graph([edge("a", "b")], b=_n("b", replicas=None)), CFG)
+    assert "selects no Deployment or StatefulSet" in f.explanation
+
+
+def test_x002_skips_known_replicas_and_externals() -> None:
+    ext = node("x", external=True)  # externals never have replicas
+    assert check_replicas_unknown(graph([edge("a", "b"), edge("b", "x")], x=ext), CFG) == []

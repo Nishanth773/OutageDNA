@@ -27,6 +27,9 @@ class ServiceNode(FrozenModel):
     hpa_min_replicas: int | None = None
     has_pdb: bool | None = None  # None: unknown (external or no workload)
     has_spread: bool | None = None
+    # Workloads the Kubernetes Service selects, as "Kind/name". Replica facts are set only
+    # when there is exactly one; with none or several they stay unknown (see ODNA-X002).
+    workloads: list[str] = Field(default_factory=list)
     sources: list[SourceRef] = Field(default_factory=list)
 
     @property

@@ -55,13 +55,16 @@ def _internal_node(inv: Inventory, declared: DeclaredService, entrypoints: set[s
         ]
     if len(workloads) != 1:
         # None found, or ambiguous: replica facts are unknown (ingest already warned).
+        # Several workloads are not summed: Istio subset routing can send all traffic to
+        # one of them (the usual versioned-Deployment pattern), so a sum could hide a SPOF.
         return ServiceNode(
             id=node_id,
             name=declared.name,
             namespace=ns,
             kind=NodeKind.INTERNAL,
             is_entrypoint=declared.name in entrypoints,
-            sources=[service.source] if service else [],
+            workloads=sorted(f"{w.kind}/{w.name}" for w in workloads),
+            sources=[service.source, *(w.source for w in workloads)] if service else [],
         )
     w = workloads[0]
     hpa = next(
@@ -96,6 +99,7 @@ def _internal_node(inv: Inventory, declared: DeclaredService, entrypoints: set[s
         hpa_min_replicas=hpa.min_replicas if hpa else None,
         has_pdb=pdb is not None,
         has_spread=w.has_spread,
+        workloads=[f"{w.kind}/{w.name}"],
         sources=sources,
     )
 

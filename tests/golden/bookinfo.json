@@ -1,0 +1,132 @@
+{
+  "assumptions": {
+    "amplification_high": 27,
+    "amplification_medium": 9,
+    "disabled_rules": [],
+    "istio_defaults_version": "1.32",
+    "mesh_config_supplied": false,
+    "simulation_assumptions": []
+  },
+  "disclaimer": "These findings are configuration risk indicators derived from deterministic rules. They do not prove that a failure will occur.",
+  "experiment_results": [],
+  "findings": [
+    {
+      "affected_services": [
+        "default/productpage"
+      ],
+      "base_severity": "medium",
+      "confidence": "high",
+      "escalations": [
+        "reaches_entrypoint"
+      ],
+      "evidence": [
+        {
+          "fact": "spec.replicas: 1",
+          "source": {
+            "file": "examples/bookinfo/k8s/bookinfo.yaml",
+            "kind": "Deployment",
+            "line": 307,
+            "name": "productpage-v1",
+            "namespace": null
+          }
+        }
+      ],
+      "evidence_level": "static",
+      "explanation": "default/productpage runs 1 replica at its minimum. It receives user traffic directly. If it is unavailable, failure can spread to: none (it is an entrypoint).",
+      "metrics": {
+        "blast_radius": 0,
+        "min_replicas": 1
+      },
+      "pattern": "spof",
+      "rule_id": "ODNA-S001",
+      "severity": "high",
+      "similar_incidents": [
+        {
+          "date": "2021-10-28",
+          "id": "roblox-2021-10",
+          "organization": "Roblox",
+          "title": "73-hour outage from one shared Consul cluster",
+          "url": "https://about.roblox.com/newsroom/2022/01/roblox-return-to-service-10-28-10-31-2021"
+        },
+        {
+          "date": "2017-02-28",
+          "id": "aws-s3-2017-02",
+          "organization": "Amazon Web Services",
+          "title": "S3 index and placement subsystems removed by an operational command in US-EAST-1",
+          "url": "https://aws.amazon.com/message/41926/"
+        }
+      ],
+      "suggested_fixes": [
+        "Run at least 2 replicas (3 to survive a rollout during a failure), or set an HPA with minReplicas >= 2.",
+        "Add a PodDisruptionBudget and topology spread or pod anti-affinity."
+      ],
+      "title": "Single-replica dependency: default/productpage"
+    },
+    {
+      "affected_services": [
+        "default/reviews"
+      ],
+      "base_severity": "info",
+      "confidence": "low",
+      "escalations": [],
+      "evidence": [
+        {
+          "fact": "Service selects Deployment/reviews-v1",
+          "source": {
+            "file": "examples/bookinfo/k8s/bookinfo.yaml",
+            "kind": "Service",
+            "line": 134,
+            "name": "reviews",
+            "namespace": null
+          }
+        },
+        {
+          "fact": "Service selects Deployment/reviews-v2",
+          "source": {
+            "file": "examples/bookinfo/k8s/bookinfo.yaml",
+            "kind": "Service",
+            "line": 134,
+            "name": "reviews",
+            "namespace": null
+          }
+        },
+        {
+          "fact": "Service selects Deployment/reviews-v3",
+          "source": {
+            "file": "examples/bookinfo/k8s/bookinfo.yaml",
+            "kind": "Service",
+            "line": 134,
+            "name": "reviews",
+            "namespace": null
+          }
+        }
+      ],
+      "evidence_level": "static",
+      "explanation": "The replica count of default/reviews is unknown because its Kubernetes Service selects 3 workloads (Deployment/reviews-v1, Deployment/reviews-v2, Deployment/reviews-v3). Their replicas are not added up because Istio subset routing can send all traffic to one of them. Single-point-of-failure rules were skipped for it rather than guessed.",
+      "metrics": {},
+      "pattern": "not_analysed",
+      "rule_id": "ODNA-X002",
+      "severity": "info",
+      "similar_incidents": [],
+      "suggested_fixes": [
+        "Check by hand that every workload that receives traffic runs 2 or more replicas; OutageDNA does not evaluate subset routing yet."
+      ],
+      "title": "Replica count unknown: default/reviews"
+    }
+  ],
+  "schema_version": "1",
+  "simulation_results": [],
+  "summary": {
+    "critical": 0,
+    "high": 1,
+    "info": 1,
+    "low": 0,
+    "medium": 0
+  },
+  "suppressed": [],
+  "tool": {
+    "name": "outagedna",
+    "version": "<version>"
+  },
+  "unused_suppressions": []
+}
