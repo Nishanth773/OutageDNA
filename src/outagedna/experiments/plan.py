@@ -39,7 +39,7 @@ def build_plan(
         raise InputError(f"{entrypoint} is not an entrypoint: {', '.join(entries)}")
     if not 1 <= requests <= 1000:
         raise InputError("--requests must be between 1 and 1000")
-    scenario = simulate(graph, failed, FailureMode.ERROR, [entrypoint])
+    scenario = simulate(graph, failed, FailureMode.ERROR, [entrypoint], status=fault_status)
     load = scenario.load(failed)
     if load is None or load.baseline == 0:
         raise InputError(f"{failed} is not reached from {entrypoint}")

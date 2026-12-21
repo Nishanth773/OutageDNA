@@ -47,7 +47,8 @@ def render_detail(results: list[ScenarioResult]) -> str:
     for s in results:
         lines += [
             "",
-            f"{s.failed_service} {s.mode.value}",
+            f"{s.failed_service} {s.mode.value}"
+            + (f" (answers {s.status})" if s.status is not None else ""),
             f"  Failing: {', '.join(sorted(s.failing))}",
             f"  Entrypoints: {_entry_text(s)}",
             f"  {'SERVICE':<24} {'HEALTHY':>8} {'FAILURE':>8} {'CHANGE':>8}",
@@ -72,6 +73,7 @@ def render_json(results: list[ScenarioResult]) -> str:
             {
                 "failed_service": s.failed_service,
                 "mode": s.mode.value,
+                "error_status": s.status,
                 "failing": sorted(s.failing),
                 "entrypoints": {
                     e: {"fails": o.fails, "seconds": _json_seconds(o.seconds)}
