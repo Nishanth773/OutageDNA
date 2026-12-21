@@ -45,7 +45,12 @@ default 1 when unset).
 
 S001 confidence is `medium` when the replica count is the Kubernetes default rather than
 set in YAML. S004 confidence is `low` because criticality and fallback come only from the
-dependency file. Services whose replica count is unknown (no matching workload) are skipped.
+dependency file. Services whose replica count is unknown are skipped by the S rules and
+reported by `ODNA-X002` instead.
+
+| Rule | Fires when | Base severity | Adjustment |
+| --- | --- | --- | --- |
+| `ODNA-X002` Replica count unknown | The Kubernetes Service selects no Deployment or StatefulSet, or several (for example versioned Deployments `reviews-v1`, `reviews-v2`). Replicas of several workloads are not added up, because Istio subset routing can send all traffic to one of them | info | none |
 
 ## Retry storms
 
