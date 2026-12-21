@@ -101,6 +101,8 @@ fallback exists, and retries and timeouts done in application code (`appRetries`
 listed under `services` or `externals` is treated as a leaf service in `defaultNamespace`
 and must exist as a Kubernetes Service. See `examples/shop-risky/dependencies.yaml`.
 
+For the project story and the results of real runs, see [docs/case-study.md](docs/case-study.md).
+
 [examples/bookinfo](examples/bookinfo) runs OutageDNA on Istio's Bookinfo sample, with
 what it finds and what it cannot see yet.
 
