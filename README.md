@@ -100,6 +100,9 @@ fallback exists, and retries done in application code (`appRetries`). A call tar
 listed under `services` or `externals` is treated as a leaf service in `defaultNamespace`
 and must exist as a Kubernetes Service. See `examples/shop-risky/dependencies.yaml`.
 
+[examples/bookinfo](examples/bookinfo) runs OutageDNA on Istio's Bookinfo sample, with
+what it finds and what it cannot see yet.
+
 ## Development
 
 ```bash
