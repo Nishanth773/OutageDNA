@@ -34,7 +34,10 @@ ASSUMPTIONS = (
     "A caller waits for its slow or failing calls one after another (worst case for "
     "time). Soft calls fail over to their fallback only after they fail, so a hanging soft "
     "call still delays the caller.",
-    "A slow call that exceeds perTryTimeout or the route timeout counts as failed for the caller.",
+    "A slow call that exceeds perTryTimeout, the route timeout or appTimeout counts as failed "
+    "for the caller.",
+    "appTimeout bounds each application try, all of its mesh tries included; when the "
+    "application gives up, the mesh is assumed to stop that try's retries.",
 )
 
 
@@ -116,9 +119,12 @@ def failing_call(edge: CallEdge, callee_seconds: float, status: int | None = Non
     if the edge's retryOn covers it. With `status` None (a hang), every retry is counted.
     Mesh tries are cut short by perTryTimeout and, together, by the route timeout.
     Istio's perTryTimeout defaults to the route timeout, so with only a route timeout and
-    a callee that never answers, the first try uses up the whole timeout.
+    a callee that never answers, the first try uses up the whole timeout. An appTimeout
+    caps each application try the same way the route timeout caps the mesh tries.
     """
     route = edge.timeout.total_seconds() if edge.timeout is not None else math.inf
+    if edge.app_timeout is not None:
+        route = min(route, edge.app_timeout.total_seconds())
     per_try = edge.mesh_retries.per_try_timeout
     try_seconds = min(callee_seconds, per_try.total_seconds() if per_try else route)
     retried = status is None or retries_status(edge.mesh_retries.retry_on, status)
@@ -137,6 +143,8 @@ def _call_limit(edge: CallEdge) -> float:
         limits.append(edge.mesh_retries.per_try_timeout.total_seconds())
     if edge.timeout is not None:
         limits.append(edge.timeout.total_seconds())
+    if edge.app_timeout is not None:
+        limits.append(edge.app_timeout.total_seconds())
     return min(limits)
 
 

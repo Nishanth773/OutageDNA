@@ -32,6 +32,9 @@ CFG = RuleConfig()
         (edge("a", "b", timeout=None, vs=False), (Severity.MEDIUM, Confidence.MEDIUM)),
         (edge("a", "b", timeout=None, hard=False), None),  # soft edge
         (edge("a", "b", timeout=None, policy=Origin.UNKNOWN), None),  # X001 instead
+        # A timeout in application code bounds the caller but not the route: one step lower.
+        (edge("a", "b", timeout=None, app_timeout=3.0), (Severity.LOW, Confidence.HIGH)),
+        (edge("a", "b", timeout=None, app=1, app_timeout=3.0), (Severity.MEDIUM, Confidence.HIGH)),
     ],
 )
 def test_t001(e, expected) -> None:
@@ -95,6 +98,12 @@ def test_t003_quiet_when_configured() -> None:
         (edge("a", "b", timeout=2), edge("b", "c", timeout=3), True),
         (edge("a", "b", timeout=2), edge("b", "c", timeout=2), False),  # equal is not inverted
         (edge("a", "b", timeout=2), edge("b", "c", timeout=1, app=2), True),  # 1s x 3 app tries
+        # appTimeout is the caller's budget when it is shorter than the route timeout or
+        # there is none, and it bounds the downstream call's worst case.
+        (edge("a", "b", timeout=None, app_timeout=2), edge("b", "c", timeout=3), True),
+        (edge("a", "b", timeout=9, app_timeout=2), edge("b", "c", timeout=3), True),
+        (edge("a", "b", timeout=5), edge("b", "c", timeout=None, app_timeout=4, app=1), True),
+        (edge("a", "b", timeout=5), edge("b", "c", timeout=None, app_timeout=2, app=1), False),
         (
             edge("a", "b", timeout=5),
             edge("b", "c", timeout=None, attempts=3, per_try=1.0),
@@ -125,3 +134,26 @@ def test_disabled_rules_are_skipped_and_results_sorted() -> None:
     assert all_ids == ["ODNA-T001", "ODNA-T002", "ODNA-T003"]  # high, high, medium
     some = run_rules(g, RULES, RuleConfig(disabled_rules=frozenset({"ODNA-T002"})))
     assert "ODNA-T002" not in [f.rule_id for f in some]
+
+
+def test_t004_names_app_timeout_as_the_budget() -> None:
+    g = graph([edge("a", "b", timeout=None, app_timeout=2), edge("b", "c", timeout=3)])
+    (f,) = check_timeout_inversion(g, CFG)
+    assert "gives up on b after 2s" in f.explanation
+    assert f.evidence[0].fact == "a -> b appTimeout 2s"
+    assert f.confidence == Confidence.MEDIUM  # the budget comes from the dependency file
+
+
+@pytest.mark.parametrize(
+    ("e", "worst"),
+    [
+        (edge("a", "b", timeout=None, app_timeout=3, app=1), 6.0),  # 2 app tries x 3s
+        (edge("a", "b", timeout=2, app_timeout=3, app=1), 4.0),  # route timeout is shorter
+        (edge("a", "b", timeout=None, attempts=2, per_try=1, app_timeout=5), 3.0),  # 3 x 1s
+        (edge("a", "b", timeout=None, attempts=2, per_try=1, app_timeout=2), 2.0),
+        (edge("a", "b", timeout=None), None),
+    ],
+)
+def test_worst_case_latency_includes_app_timeout(e, worst) -> None:
+    got = e.worst_case_latency
+    assert (got.total_seconds() if got is not None else None) == worst

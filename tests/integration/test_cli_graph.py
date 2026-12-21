@@ -43,6 +43,7 @@ def test_graph_json_shape_and_determinism() -> None:
     )
     assert edge["tries"] == 9
     assert edge["timeout"] is None
+    assert edge["app_timeout"] is None
     node = next(n for n in data["nodes"] if n["id"] == "shop/inventory")
     assert node["effective_min_replicas"] == 1
 

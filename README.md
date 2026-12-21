@@ -96,7 +96,8 @@ Static findings, simulation results and experiment results are separate arrays.
 ### dependencies.yaml
 
 Lists who calls whom, which calls are required (`criticality: hard|soft`), whether a
-fallback exists, and retries done in application code (`appRetries`). A call target not
+fallback exists, and retries and timeouts done in application code (`appRetries`, and
+`appTimeout` such as `3s` for how long the code waits per try). A call target not
 listed under `services` or `externals` is treated as a leaf service in `defaultNamespace`
 and must exist as a Kubernetes Service. See `examples/shop-risky/dependencies.yaml`.
 

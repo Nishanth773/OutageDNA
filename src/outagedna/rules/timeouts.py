@@ -44,8 +44,13 @@ def check_no_route_timeout(graph: ServiceGraph, config: RuleConfig) -> list[Find
         base = Severity.MEDIUM
         escalations = []
         severity = base
+        if e.app_timeout is not None:
+            # The caller is bounded in code, but the mesh does not know it: other clients
+            # of the route, and the mesh's own retries until the app gives up, are not.
+            severity = severity.lowered()
+            escalations.append("app_timeout_set")
         if _has_explicit_retries(e):
-            severity = base.raised()
+            severity = severity.raised()
             escalations.append("call_also_retries")
         where = (
             f"VirtualService for {e.target} sets no route timeout"
@@ -66,7 +71,17 @@ def check_no_route_timeout(graph: ServiceGraph, config: RuleConfig) -> list[Find
                     f"{e.source} has a hard dependency on {e.target} on a user path, and the call "
                     "has no route timeout. If the target becomes slow, the caller can hold "
                     "requests and connections until it becomes slow too."
-                    + (" Retries on this call can extend the wait." if escalations else "")
+                    + (
+                        f" Application code gives up after {_dur(e.app_timeout)} per try "
+                        "(appTimeout), which bounds this caller but is invisible to the mesh."
+                        if e.app_timeout is not None
+                        else ""
+                    )
+                    + (
+                        " Retries on this call can extend the wait."
+                        if "call_also_retries" in escalations
+                        else ""
+                    )
                 ),
                 evidence=[_route_evidence(e, where)],
                 suggested_fixes=[
@@ -167,7 +182,19 @@ def check_no_outlier_detection(graph: ServiceGraph, config: RuleConfig) -> list[
     return findings
 
 
+def _upstream_evidence(edge: CallEdge, budget: timedelta) -> Evidence:
+    if edge.timeout is not None and edge.timeout <= budget:
+        return _route_evidence(edge, f"{edge.target} route timeout {_dur(edge.timeout)}")
+    return Evidence(fact=f"{edge.source} -> {edge.target} appTimeout {_dur(budget)}")
+
+
 # --- ODNA-T004 ---------------------------------------------------------------------------
+def _caller_budget(edge: CallEdge) -> timedelta | None:
+    """How long the caller waits for one try: route timeout or appTimeout, the shorter."""
+    limits = [t for t in (edge.timeout, edge.app_timeout) if t is not None]
+    return min(limits, default=None)
+
+
 def check_timeout_inversion(graph: ServiceGraph, config: RuleConfig) -> list[Finding]:
     findings = []
     edges = user_path_edges(graph)
@@ -175,11 +202,12 @@ def check_timeout_inversion(graph: ServiceGraph, config: RuleConfig) -> list[Fin
     for e in edges:
         by_source.setdefault(e.source, []).append(e)
     for upstream in edges:
-        if not _analysable(upstream) or upstream.timeout is None:
+        budget = _caller_budget(upstream)
+        if not _analysable(upstream) or budget is None:
             continue
         for downstream in by_source.get(upstream.target, []):
             worst = downstream.worst_case_latency
-            if not _analysable(downstream) or worst is None or worst <= upstream.timeout:
+            if not _analysable(downstream) or worst is None or worst <= budget:
                 continue
             x, a, b = upstream.source, upstream.target, downstream.target
             findings.append(
@@ -188,16 +216,21 @@ def check_timeout_inversion(graph: ServiceGraph, config: RuleConfig) -> list[Fin
                     pattern=Pattern.MISSING_TIMEOUT,
                     severity=Severity.MEDIUM,
                     base_severity=Severity.MEDIUM,
-                    confidence=Confidence.HIGH,
+                    # appTimeout comes only from the dependency file.
+                    confidence=(
+                        Confidence.HIGH
+                        if upstream.timeout is not None and upstream.timeout <= budget
+                        else Confidence.MEDIUM
+                    ),
                     title=f"Timeout inversion: {x} -> {a} -> {b}",
                     affected_services=[x, a, b],
                     explanation=(
-                        f"{x} gives up on {a} after {_dur(upstream.timeout)}, but {a}'s call to "
+                        f"{x} gives up on {a} after {_dur(budget)}, but {a}'s call to "
                         f"{b} can take up to {_dur(worst)} including retries. {a} and {b} keep "
                         "working on requests nobody is waiting for."
                     ),
                     evidence=[
-                        _route_evidence(upstream, f"{a} route timeout {_dur(upstream.timeout)}"),
+                        _upstream_evidence(upstream, budget),
                         _route_evidence(downstream, f"{b} worst case {_dur(worst)}"),
                     ],
                     suggested_fixes=[
@@ -205,7 +238,7 @@ def check_timeout_inversion(graph: ServiceGraph, config: RuleConfig) -> list[Fin
                         f"than the {x} -> {a} timeout.",
                     ],
                     metrics={
-                        "upstream_timeout_s": upstream.timeout.total_seconds(),
+                        "upstream_timeout_s": budget.total_seconds(),
                         "downstream_worst_case_s": worst.total_seconds(),
                     },
                 )
