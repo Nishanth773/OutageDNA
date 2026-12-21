@@ -49,7 +49,7 @@ def _check(name: str, data: dict) -> None:
     assert text == path.read_text(encoding="utf-8"), f"{path.name} changed; see module docstring"
 
 
-@pytest.mark.parametrize("example", ["shop-risky", "shop-hardened"])
+@pytest.mark.parametrize("example", ["shop-risky", "shop-hardened", "bookinfo"])
 def test_golden_reports(example: str) -> None:
     _check(example, _report(example))
 
@@ -61,7 +61,7 @@ def test_golden_report_with_config() -> None:
 
 def test_reports_validate_against_published_schema() -> None:
     # Parsing back into the model is the schema check that needs no extra dependency.
-    for example in ["shop-risky", "shop-hardened"]:
+    for example in ["shop-risky", "shop-hardened", "bookinfo"]:
         Report.model_validate(_report(example))
 
 

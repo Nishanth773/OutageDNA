@@ -234,9 +234,57 @@ def check_external_without_fallback(graph: ServiceGraph, config: RuleConfig) -> 
     return findings
 
 
+# --- ODNA-X002 ---------------------------------------------------------------------------
+def check_replicas_unknown(graph: ServiceGraph, config: RuleConfig) -> list[Finding]:
+    """Say which services the S rules skipped, instead of skipping them silently."""
+    findings = []
+    for node in graph.nodes():
+        if node.kind != NodeKind.INTERNAL or node.effective_min_replicas is not None:
+            continue
+        service_src = next((s for s in node.sources if s.kind == "Service"), None)
+        if node.workloads:
+            reason = (
+                f"its Kubernetes Service selects {len(node.workloads)} workloads "
+                f"({', '.join(node.workloads)}). Their replicas are not added up because "
+                "Istio subset routing can send all traffic to one of them"
+            )
+            fixes = [
+                "Check by hand that every workload that receives traffic runs 2 or more "
+                "replicas; OutageDNA does not evaluate subset routing yet.",
+            ]
+        else:
+            reason = "its Kubernetes Service selects no Deployment or StatefulSet"
+            fixes = ["Include the workload's manifest, or check the Service selector."]
+        findings.append(
+            Finding(
+                rule_id="ODNA-X002",
+                pattern=Pattern.NOT_ANALYSED,
+                severity=Severity.INFO,
+                base_severity=Severity.INFO,
+                confidence=Confidence.LOW,
+                title=f"Replica count unknown: {node.id}",
+                affected_services=[node.id],
+                explanation=(
+                    f"The replica count of {node.id} is unknown because {reason}. "
+                    "Single-point-of-failure rules were skipped for it rather than guessed."
+                ),
+                evidence=[
+                    Evidence(fact=fact, source=service_src)
+                    for fact in (
+                        [f"Service selects {w}" for w in node.workloads]
+                        or ["Service selects no Deployment or StatefulSet"]
+                    )
+                ],
+                suggested_fixes=fixes,
+            )
+        )
+    return findings
+
+
 RULES = [
     Rule("ODNA-S001", "Single-replica dependency", check_single_replica),
     Rule("ODNA-S002", "No PodDisruptionBudget", check_no_disruption_budget),
     Rule("ODNA-S003", "No topology spread", check_no_spread),
     Rule("ODNA-S004", "External hard dependency without fallback", check_external_without_fallback),
+    Rule("ODNA-X002", "Replica count unknown", check_replicas_unknown),
 ]

@@ -1,0 +1,32 @@
+# Who calls whom in Istio's Bookinfo sample, read from its source code at Istio 1.32.2
+# (samples/bookinfo/src). Bookinfo is deployed to whatever namespace you apply it in; its
+# manifests set none, so "default" is used here.
+apiVersion: outagedna.io/v1alpha1
+kind: ServiceDependencies
+metadata:
+  name: bookinfo
+spec:
+  defaultNamespace: default
+  entrypoints: [productpage]         # the ingress gateway routes /productpage here
+  services:
+    - name: productpage
+      calls:
+        # productpage.py getProductDetails: on any error the page still renders, with
+        # "Sorry, product details are currently unavailable for this book."
+        - target: details
+          criticality: soft
+          fallback: degraded
+        # productpage.py getProductReviews: `for _ in range(2)` tries twice (1 retry in
+        # application code); on failure the page renders without reviews.
+        - target: reviews
+          criticality: soft
+          fallback: degraded
+          appRetries:
+            attempts: 1
+    - name: reviews
+      calls:
+        # LibertyRestEndpoint.java: reviews v2 and v3 call ratings (v1 does not) and show
+        # "Ratings service is currently unavailable" when the call fails.
+        - target: ratings
+          criticality: soft
+          fallback: degraded
