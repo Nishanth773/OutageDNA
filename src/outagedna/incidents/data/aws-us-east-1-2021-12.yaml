@@ -23,5 +23,5 @@ mitigations_reported:
   - Network configuration to protect the networking devices from similar congestion.
 outagedna_rules: [ODNA-R001, ODNA-R003]
 verified: true
-verified_by: claude-code
+verified_by: automated-check
 verified_on: 2026-12-18

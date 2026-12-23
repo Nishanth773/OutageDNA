@@ -42,7 +42,7 @@ outagedna analyze -m examples/bookinfo/k8s -m examples/bookinfo/istio \
   [fault injection task](https://istio.io/latest/docs/tasks/traffic-management/fault-injection/)
   describes the same 3 s + 1 retry = 6 s budget, and a page that loads in about 6 seconds
   when ratings is delayed by 7 s. That is Istio's own account, not a measurement made here.
-  Without `appTimeout` (OutageDNA 0.3.0) the model reported that `productpage` never
+  Before `appTimeout` was added, the model reported that `productpage` never
   answers, which overstated the risk.
 
 Other limitations this example shows: subset routing is not evaluated (all traffic to

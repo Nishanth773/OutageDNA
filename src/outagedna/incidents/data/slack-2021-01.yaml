@@ -26,5 +26,5 @@ mitigations_reported:
     autoscaling settings.
 outagedna_rules: []
 verified: true
-verified_by: claude-code
+verified_by: automated-check
 verified_on: 2026-12-18
