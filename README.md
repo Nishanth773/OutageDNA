@@ -9,14 +9,24 @@ storms, single points of failure, and missing timeouts or circuit breakers.
 
 ## Status
 
-Version 0.1.0 (MVP, Stage 7). `outagedna validate` reads the inputs and prints what it
+Version 0.3.0 (alpha). `outagedna validate` reads the inputs and prints what it
 understood; `outagedna graph` prints the service graph with the effective policy on every
 call; `outagedna analyze` runs the retry-storm, single-point-of-failure, timeout and
-circuit-breaker rules (see [docs/rules.md](docs/rules.md)) and links findings to public
-postmortems with a similar mechanism (see [docs/incidents.md](docs/incidents.md)).
+circuit-breaker rules (see [docs/rules.md](https://github.com/nishanth773/outagedna/blob/main/docs/rules.md)) and links findings to public
+postmortems with a similar mechanism (see [docs/incidents.md](https://github.com/nishanth773/outagedna/blob/main/docs/incidents.md)).
 `outagedna simulate` estimates load and waiting time when one service fails (Stage 8, see
-[docs/simulation.md](docs/simulation.md)). `outagedna experiment` measures a retry storm
-in a disposable local cluster (Stage 9, see [docs/experiments.md](docs/experiments.md)).
+[docs/simulation.md](https://github.com/nishanth773/outagedna/blob/main/docs/simulation.md)). `outagedna experiment` measures a retry storm
+in a disposable local cluster (Stage 9, see [docs/experiments.md](https://github.com/nishanth773/outagedna/blob/main/docs/experiments.md)).
+
+## Install
+
+```bash
+pip install outagedna        # Python 3.11 or newer
+outagedna --version
+```
+
+`outagedna experiment` also needs `kubectl` and a disposable local cluster such as kind;
+the other commands only read files.
 
 ## Usage
 
@@ -74,7 +84,7 @@ outagedna analyze ... --experiment-results r.json             # measured section
 `experiment run` refuses any context that is not a local cluster (kind, k3d, minikube,
 docker-desktop) and any namespace not labelled `outagedna.io/sandbox=true`, and always
 restores the failed service. Never run experiments against production. See
-[docs/experiments.md](docs/experiments.md) for a kind runbook with a demo app.
+[docs/experiments.md](https://github.com/nishanth773/outagedna/blob/main/docs/experiments.md) for a kind runbook with a demo app.
 
 Exit codes: 0 no findings at or above `--fail-on` (or inputs understood, for `validate`),
 1 findings found, 2 input error, 3 experiment refused by the safety gate or failed.
@@ -85,12 +95,12 @@ Pass `--config outagedna.toml` to `analyze` to change thresholds, disable rules 
 suppress specific findings. A suppression needs a written reason; suppressed findings
 still appear in the report (in their own section) but do not count toward the summary or
 the exit code. Suppressions that match nothing are reported so they can be removed.
-See [examples/shop-risky/outagedna.toml](examples/shop-risky/outagedna.toml).
+See [examples/shop-risky/outagedna.toml](https://github.com/nishanth773/outagedna/blob/main/examples/shop-risky/outagedna.toml).
 
 ### JSON report
 
 `analyze --format json` output follows a versioned schema
-([docs/report-schema.json](docs/report-schema.json), also printed by `outagedna schema`).
+([docs/report-schema.json](https://github.com/nishanth773/outagedna/blob/main/docs/report-schema.json), also printed by `outagedna schema`).
 Static findings, simulation results and experiment results are separate arrays.
 
 ### dependencies.yaml
@@ -101,9 +111,9 @@ fallback exists, and retries and timeouts done in application code (`appRetries`
 listed under `services` or `externals` is treated as a leaf service in `defaultNamespace`
 and must exist as a Kubernetes Service. See `examples/shop-risky/dependencies.yaml`.
 
-For the project story and the results of real runs, see [docs/case-study.md](docs/case-study.md).
+For the project story and the results of real runs, see [docs/case-study.md](https://github.com/nishanth773/outagedna/blob/main/docs/case-study.md).
 
-[examples/bookinfo](examples/bookinfo) runs OutageDNA on Istio's Bookinfo sample, with
+[examples/bookinfo](https://github.com/nishanth773/outagedna/blob/main/examples/bookinfo) runs OutageDNA on Istio's Bookinfo sample, with
 what it finds and what it cannot see yet.
 
 ## Development
@@ -140,3 +150,7 @@ src/outagedna/
 
 0 skeleton, 1 ingest, 2 graph, 3 timeout rules, 4 SPOF rules, 5 retry-storm rules,
 6 reporting, 7 incident library (MVP 0.1.0), 8 simulation, 9 sandbox experiments.
+
+## License
+
+Apache License 2.0. See [LICENSE](https://github.com/nishanth773/outagedna/blob/main/LICENSE).
