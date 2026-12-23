@@ -45,6 +45,5 @@ show no links. That is deliberate: an entry is added only when a primary source 
 | `aws-us-east-1-2021-12` | Amazon Web Services | retry_storm | [postmortem](https://aws.amazon.com/message/12721/) |
 | `gcp-service-control-2025-06` | Google Cloud | retry_storm | [status report](https://status.cloud.google.com/incidents/ow5i3PPK96RduMcb1SsW) |
 
-The initial entries were checked by Claude Code against each source on 2026-12-18
-(`verified_by: claude-code`) and are subject to maintainer review in the pull request that
-adds them.
+The initial entries were checked against each source on 2026-12-18 with an automated check
+(`verified_by: automated-check`). If an entry misstates its source, please [open an issue](https://github.com/nishanth773/outagedna/issues).

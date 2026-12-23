@@ -25,5 +25,5 @@ mitigations_reported:
   - Added monitoring of performance dimensions such as membership size.
 outagedna_rules: [ODNA-R001, ODNA-R003]
 verified: true
-verified_by: claude-code
+verified_by: automated-check
 verified_on: 2026-12-18

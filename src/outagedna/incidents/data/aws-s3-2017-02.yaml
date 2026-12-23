@@ -26,5 +26,5 @@ mitigations_reported:
   - The status dashboard admin console now runs across multiple regions.
 outagedna_rules: [ODNA-S001, ODNA-S002]
 verified: true
-verified_by: claude-code
+verified_by: automated-check
 verified_on: 2026-12-18
