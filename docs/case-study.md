@@ -5,6 +5,8 @@ rendered manifests and a short dependency file, builds a service dependency grap
 configurations that tend to turn one failing service into a wider outage: retry storms,
 single points of failure, and missing timeouts or circuit breakers.
 
+Version 0.3.0 is on [PyPI](https://pypi.org/project/outagedna/): `pip install outagedna`.
+
 This page tells the story of the project up to version 0.3.0: what problem it targets, how
 it is built, what happened when its predictions were checked against a real cluster and a
 real application, and what it still cannot do. Every number below comes from a run recorded
@@ -177,6 +179,9 @@ touching a cluster.
   version (in Bookinfo, `reviews-v1` does not call `ratings`; v2 and v3 do).
 - **The model ignores load effects.** Backoff, connection pools, circuit breaking,
   outlier detection and queueing are not simulated.
+- **Timeout and circuit-breaker findings have no incident links yet.** The library has no
+  entry for those patterns, so only retry-storm and single-point-of-failure findings link
+  to a public postmortem.
 - **Experiments are narrow.** Only fast HTTP errors are measured (hangs are simulated
   only), only Deployments can be failed, and requests are sequential, so the runs measure
   amplification, not behaviour under concurrency or overload.
@@ -189,5 +194,6 @@ touching a cluster.
 ## What's next
 
 Useful next steps, in rough order of value: evaluate VirtualService `match` and subset
-routing, measure the `hang` failure mode in the sandbox, and run OutageDNA against more
+routing, measure the `hang` failure mode in the sandbox, add sourced
+incidents for missing timeouts and circuit breakers, and run OutageDNA against more
 real applications to find the next silent gap the way Bookinfo found the last one.

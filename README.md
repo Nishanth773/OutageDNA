@@ -1,5 +1,8 @@
 # OutageDNA
 
+[![PyPI](https://img.shields.io/pypi/v/outagedna)](https://pypi.org/project/outagedna/)
+[![CI](https://github.com/nishanth773/outagedna/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/nishanth773/outagedna/actions/workflows/ci.yml)
+
 Pre-deployment reliability analysis for Kubernetes and Istio. OutageDNA reads rendered
 manifests plus a dependency file, builds a service dependency graph and flags retry
 storms, single points of failure, and missing timeouts or circuit breakers.
@@ -9,14 +12,15 @@ storms, single points of failure, and missing timeouts or circuit breakers.
 
 ## Status
 
-Version 0.3.0 (alpha). `outagedna validate` reads the inputs and prints what it
-understood; `outagedna graph` prints the service graph with the effective policy on every
+Version 0.3.0 (alpha) is on [PyPI](https://pypi.org/project/outagedna/).
+`outagedna validate` reads the inputs and prints what it understood;
+`outagedna graph` prints the service graph with the effective policy on every
 call; `outagedna analyze` runs the retry-storm, single-point-of-failure, timeout and
 circuit-breaker rules (see [docs/rules.md](https://github.com/nishanth773/outagedna/blob/main/docs/rules.md)) and links findings to public
 postmortems with a similar mechanism (see [docs/incidents.md](https://github.com/nishanth773/outagedna/blob/main/docs/incidents.md)).
-`outagedna simulate` estimates load and waiting time when one service fails (Stage 8, see
+`outagedna simulate` estimates load and waiting time when one service fails (see
 [docs/simulation.md](https://github.com/nishanth773/outagedna/blob/main/docs/simulation.md)). `outagedna experiment` measures a retry storm
-in a disposable local cluster (Stage 9, see [docs/experiments.md](https://github.com/nishanth773/outagedna/blob/main/docs/experiments.md)).
+in a disposable local cluster (see [docs/experiments.md](https://github.com/nishanth773/outagedna/blob/main/docs/experiments.md)).
 
 ## Install
 
@@ -27,6 +31,13 @@ outagedna --version
 
 `outagedna experiment` also needs `kubectl` and a disposable local cluster such as kind;
 the other commands only read files.
+
+The commands below use the example apps, which `pip` does not install. To try them, clone
+the repository first:
+
+```bash
+git clone https://github.com/nishanth773/outagedna && cd outagedna
+```
 
 ## Usage
 
@@ -142,14 +153,28 @@ src/outagedna/
   rules/          deterministic rules (ODNA-*)
   incidents/      verified postmortem library
   report/         text and JSON output
-  simulation/     Stage 8, simulated evidence
-  experiments/    Stage 9, sandbox-only measured evidence
+  simulation/     failure-scenario model, simulated evidence
+  experiments/    sandbox-only, measured evidence
 ```
+
+## Known limits
+
+- The call graph comes from `dependencies.yaml`. If that file is wrong, so are the findings.
+- VirtualService `match` conditions and subset routing are not evaluated.
+- Timeout and circuit-breaker findings have no incident links yet.
+- Hang predictions come from the simulation only. They have not been measured in a real
+  cluster; `experiment run` measures fast HTTP errors.
+
+The [case study](https://github.com/nishanth773/outagedna/blob/main/docs/case-study.md#limitations) has the full list.
 
 ## Roadmap
 
-0 skeleton, 1 ingest, 2 graph, 3 timeout rules, 4 SPOF rules, 5 retry-storm rules,
-6 reporting, 7 incident library (MVP 0.1.0), 8 simulation, 9 sandbox experiments.
+All nine planned stages are released: ingest, graph, timeout rules, single-point-of-failure
+rules, retry-storm rules, reporting, incident library (0.1.0), simulation (0.2.0) and
+sandbox experiments (0.3.0).
+
+Next: evaluate `match` and subset routing, measure hangs in the sandbox, and add sourced
+incidents for missing timeouts and circuit breakers.
 
 ## License
 
